@@ -108,13 +108,14 @@ export async function memberRequests(db: Client, userId: number, limit = 20): Pr
   return rs.rows as unknown as ShopRequest[];
 }
 
-export async function requestQueue(db: Client, filter: { status?: RequestStatus; activity?: string } = {}, limit = 200): Promise<ShopRequest[]> {
+export async function requestQueue(db: Client, filter: { status?: RequestStatus; activity?: string; toDo?: boolean } = {}, limit = 200): Promise<ShopRequest[]> {
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (filter.status) {
     where.push("r.status = ?");
     args.push(filter.status);
   }
+  if (filter.toDo) where.push("r.status != 'done'");
   if (filter.activity) {
     where.push("r.activity = ?");
     args.push(filter.activity);

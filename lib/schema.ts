@@ -208,13 +208,25 @@ const V2 = [
    BEGIN SELECT RAISE(ABORT, 'Shop requests are a permanent log and cannot be deleted.'); END`,
 ];
 
-export const MIGRATIONS: string[][] = [V1, V2];
+// Version 3: the pro shop (items and pickup reservations) is removed for now. It's deferred
+// to a later phase; the public demo only ever held synthetic reservations.
+const V3 = [`DROP TABLE IF EXISTS reservations`, `DROP TABLE IF EXISTS items`];
+
+// Version 4: the ranch's real setup. Each area has its own start-time interval (sporting clays
+// every 15 minutes, the rest every 30), and a field or lane can have a type (e.g. "Handgun",
+// "Long gun") so members can say what they need and the app picks a free lane for them.
+const V4 = [
+  `ALTER TABLE activities ADD COLUMN slot_minutes INTEGER NOT NULL DEFAULT 30 CHECK (slot_minutes IN (15, 30))`,
+  `ALTER TABLE stations ADD COLUMN kind TEXT`,
+];
+
+export const MIGRATIONS: string[][] = [V1, V2, V3, V4];
 
 // Tables from the original prototype, which kept no version number.
 const PROTOTYPE_TABLES = ["reservations", "items", "rsvps", "events", "bookings", "stations", "users"];
 const ALL_TABLES = [
   "shop_requests", "lessons", "instructor_time_off", "instructor_hours", "instructors", "visits",
-  "reservations", "items", "rsvps", "events", "event_series", "bookings", "stations",
+  "rsvps", "events", "event_series", "bookings", "stations",
   "activities", "hours", "settings", "login_attempts", "sessions", "users",
 ];
 

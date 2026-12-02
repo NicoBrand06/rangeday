@@ -46,7 +46,9 @@ describe("busy meter", () => {
     expect(busySummary(hours, { date: DAY, time: "09:15" }).headline).toBe("Right now: Busy");
     expect(busySummary(hours, { date: DAY, time: "06:00" }).headline).toBe("Opens at 8 am");
     expect(busySummary(hours, { date: DAY, time: "17:30" }).headline).toBe("Closed for the day");
-    expect(busySummary(hours, { date: DAY, time: "10:15" }).tip).toBe("Quietest time left today: 12 pm");
+    expect(busySummary(hours, { date: DAY, time: "10:15" }).tip).toBe("Best time left today: 12 pm");
+    expect(busySummary(hours, { date: DAY, time: "09:15" }).level).toBe("busy");
+    expect(busySummary(hours, { date: DAY, time: "06:00" }).level).toBeNull();
   });
 
   it("follows the club's opening hours, and shows nothing on a closed day", async () => {

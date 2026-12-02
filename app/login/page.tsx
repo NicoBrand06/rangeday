@@ -29,7 +29,7 @@ export default async function LoginPage() {
                 <span>
                   <strong>Sam Whitaker</strong>
                   <br />
-                  <span className="muted">Demo member · book, RSVP and reserve</span>
+                  <span className="muted">Demo member · book and sign up for events</span>
                 </span>
               </SubmitButton>
               <SubmitButton className="who" name="role" value="staff" pending="Opening…">

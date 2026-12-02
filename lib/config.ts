@@ -5,9 +5,12 @@ import type { Client } from "@libsql/client";
 
 export type Hours = { weekday: number; open: string; close: string; closed: boolean };
 export type ActivityMode = "slot" | "shared" | "walkaround";
-export const MODE_LABEL: Record<ActivityMode, string> = { slot: "Slot-booked", shared: "Shared", walkaround: "Walk-around" };
-/** perSlot: the headcount limit for "shared", the "starts to feel busy" number for "walkaround", unused for "slot". */
-export type Activity = { key: string; label: string; mode: ActivityMode; perSlot: number | null; sort: number; active: boolean };
+export const MODE_LABEL: Record<ActivityMode, string> = { slot: "One group per field or lane", shared: "Shared by several groups", walkaround: "Walk-in (no booking)" };
+/**
+ * perSlot: the headcount limit for "shared", the "starts to feel busy" number for "walkaround", unused for "slot".
+ * slotMinutes: how often start times come round (15 or 30).
+ */
+export type Activity = { key: string; label: string; mode: ActivityMode; perSlot: number | null; slotMinutes: number; sort: number; active: boolean };
 
 export type Settings = {
   clubName: string;
@@ -20,7 +23,6 @@ export type Settings = {
   bookingDays: number; // how many days ahead members can book (including today)
   maxPerDay: number; // bookings per member per day
   cancelCutoff: string; // members can cancel until this time the day before
-  reservationExpiryDays: number; // pickup requests and holds expire after this many days
   roundMinutes: number; // walk-around: how long a check-in counts as "on the course"
   lessonMinutes: number; // length of one lesson
 };
@@ -38,7 +40,6 @@ export const DEFAULTS: Settings = {
   bookingDays: 14,
   maxPerDay: 2,
   cancelCutoff: "18:00",
-  reservationExpiryDays: 3,
   roundMinutes: 120,
   lessonMinutes: 60,
 };
@@ -51,7 +52,7 @@ export async function getConfig(db: Client): Promise<ClubConfig> {
   const [settingsRs, hoursRs, actRs] = await Promise.all([
     db.execute("SELECT key, value FROM settings"),
     db.execute("SELECT weekday, open, close, closed FROM hours ORDER BY weekday"),
-    db.execute("SELECT key, label, mode, per_slot, sort, active FROM activities ORDER BY sort, label"),
+    db.execute("SELECT key, label, mode, per_slot, slot_minutes, sort, active FROM activities ORDER BY sort, label"),
   ]);
   const stored: Record<string, unknown> = {};
   for (const r of settingsRs.rows) {
@@ -73,6 +74,7 @@ export async function getConfig(db: Client): Promise<ClubConfig> {
     label: String(r.label),
     mode: String(r.mode) as ActivityMode,
     perSlot: r.per_slot == null ? null : Number(r.per_slot),
+    slotMinutes: Number(r.slot_minutes ?? SLOT_MINUTES) || SLOT_MINUTES,
     sort: Number(r.sort),
     active: Boolean(Number(r.active)),
   }));
@@ -101,13 +103,26 @@ export function weekdayOf(date: string): number {
   return new Date(`${date}T12:00:00Z`).getUTCDay();
 }
 
-/** The bookable slot start times on a given date, from that weekday's hours. Empty if closed. */
-export function slotsFor(cfg: Pick<ClubConfig, "hours">, date: string): string[] {
+/**
+ * The start times on a given date, from that weekday's hours. Empty if closed.
+ * `minutes` is the area's interval: 30 for most areas, 15 for sporting clays.
+ */
+export function slotsFor(cfg: Pick<ClubConfig, "hours">, date: string, minutes: number = SLOT_MINUTES): string[] {
   const h = cfg.hours.find((x) => x.weekday === weekdayOf(date));
   if (!h || h.closed) return [];
   const out: string[] = [];
-  for (let m = toMinutes(h.open); m + SLOT_MINUTES <= toMinutes(h.close); m += SLOT_MINUTES) out.push(fromMinutes(m));
+  for (let m = toMinutes(h.open); m + minutes <= toMinutes(h.close); m += minutes) out.push(fromMinutes(m));
   return out;
+}
+
+/** Start times for one area on a date, using that area's interval. */
+export function areaSlots(cfg: Pick<ClubConfig, "hours" | "activities">, activity: string, date: string): string[] {
+  return slotsFor(cfg, date, activityFor(cfg, activity)?.slotMinutes ?? SLOT_MINUTES);
+}
+
+/** The shortest start-time interval any active area uses (for staff time pickers). */
+export function finestSlot(cfg: Pick<ClubConfig, "activities">): number {
+  return Math.min(SLOT_MINUTES, ...cfg.activities.filter((a) => a.active).map((a) => a.slotMinutes));
 }
 
 /** "09:00" + 90 minutes -> "10:30" */

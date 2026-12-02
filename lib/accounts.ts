@@ -192,7 +192,6 @@ export async function deleteAccount(db: Client, userId: number, today: string): 
       { sql: "DELETE FROM rsvps WHERE user_id = ?", args: [userId] },
       { sql: "UPDATE lessons SET status = 'cancelled' WHERE user_id = ? AND status = 'booked' AND date >= ?", args: [userId, today] },
       { sql: "UPDATE visits SET kind = 'cancelled' WHERE user_id = ? AND kind = 'expected'", args: [userId] },
-      { sql: "UPDATE reservations SET status = 'cancelled', updated_at = datetime('now') WHERE user_id = ? AND status IN ('pending','confirmed')", args: [userId] },
       { sql: "DELETE FROM sessions WHERE user_id = ?", args: [userId] },
       {
         sql: "UPDATE users SET name = 'Deleted member', email = NULL, password_hash = NULL, active = 0 WHERE id = ?",

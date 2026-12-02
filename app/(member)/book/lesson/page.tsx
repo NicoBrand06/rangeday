@@ -5,7 +5,6 @@ import { activityLabel, slotsFor } from "@/lib/config";
 import { bookableDates, canMemberCancel, cancelDeadline } from "@/lib/booking";
 import { availableInstructors, listInstructors } from "@/lib/lessons";
 import { addMinutesLabel, prettyDate, prettyTime } from "@/lib/time";
-import AreaChips from "@/components/AreaChips";
 import DayPicker from "@/components/DayPicker";
 import SubmitButton from "@/components/SubmitButton";
 import { bookLessonAction } from "../actions";
@@ -32,6 +31,9 @@ export default async function LessonPage({ searchParams }: { searchParams: Promi
   };
 
   const options = discipline ? await availableInstructors(db, cfg, discipline, date, now) : [];
+  // Only instructors with open times are shown; anyone fully booked or off that day is left out.
+  const free = options.filter((o) => o.times.length > 0);
+  const nextDate = dates[dates.indexOf(date) + 1];
   const chosen = options.find((o) => o.instructor.id === Number(sp.instructor) && o.times.includes(sp.time ?? ""));
 
   return (
@@ -39,15 +41,14 @@ export default async function LessonPage({ searchParams }: { searchParams: Promi
       <div className="bar">
         <h1>Book a lesson</h1>
         <p>{cfg.lessonMinutes}-minute lessons with our instructors</p>
+        <Link href="/book" className="btn sec bar-btn">Book something else</Link>
       </div>
       <div className="pad">
-        <AreaChips areas={areas} current="lesson" date={date} />
-
         {!taught.length ? (
           <p className="note">No instructors are taking lessons right now. Please ask at the front desk.</p>
         ) : (
           <>
-            <div className="lbl">Discipline</div>
+            <h2 className="lbl">What would you like to learn?</h2>
             <nav className="chips" aria-label="Discipline">
               {taught.map((a) => (
                 <Link key={a.key} href={`/book/lesson?discipline=${a.key}&date=${date}`} className={`chip ${a.key === discipline ? "on" : ""}`} aria-current={a.key === discipline ? "true" : undefined}>
@@ -58,27 +59,29 @@ export default async function LessonPage({ searchParams }: { searchParams: Promi
             <DayPicker dates={dates} current={date} today={now.date} href={(d) => href({ date: d })} />
             {sp.error && <p className="note error" role="alert">{sp.error}</p>}
 
-            <div className="lbl">{activityLabel(cfg, discipline!)} instructors · {prettyDate(date)}</div>
-            {options.length === 0 && <p className="note">Nobody teaches {activityLabel(cfg, discipline!).toLowerCase()} on {prettyDate(date)}. Try another day.</p>}
-            {options.map(({ instructor, times }) => (
+            {free.length === 0 ? (
+              <>
+                <p className="empty-state">{date === now.date ? "No openings today." : `No openings on ${prettyDate(date)}.`}</p>
+                {nextDate && <Link href={href({ date: nextDate })} className="btn sec">Try {date === now.date ? "tomorrow" : prettyDate(nextDate)}</Link>}
+              </>
+            ) : (
+              <h2 className="lbl">Open times · {prettyDate(date)}</h2>
+            )}
+            {free.map(({ instructor, times }) => (
               <section key={instructor.id} className="card" aria-labelledby={`ins-${instructor.id}`}>
                 <h3 id={`ins-${instructor.id}`}>{instructor.name}</h3>
                 <p>{instructor.specialty}</p>
-                {times.length ? (
-                  <div className="slots" style={{ marginTop: 10 }}>
+                <div className="slots" style={{ marginTop: 10 }}>
                     {times.map((t) => {
                       const on = chosen?.instructor.id === instructor.id && sp.time === t;
                       return (
-                        <Link key={t} href={href({ instructor: String(instructor.id), time: t })} className={`slot ${on ? "sel" : ""}`} scroll={false} aria-current={on ? "true" : undefined}>
+                        <Link key={t} href={href({ instructor: String(instructor.id), time: t })} className={`slot open${on ? " sel" : ""}`} scroll={false} aria-current={on ? "true" : undefined}>
                           {prettyTime(t)}
-                          <small>{on ? "Selected" : "Open"}</small>
+                          {on && <small>Selected</small>}
                         </Link>
                       );
                     })}
-                  </div>
-                ) : (
-                  <p className="pill" style={{ marginTop: 8 }}>Fully booked this day</p>
-                )}
+                </div>
               </section>
             ))}
 
@@ -95,8 +98,8 @@ export default async function LessonPage({ searchParams }: { searchParams: Promi
                 <SubmitButton pending="Booking…">Book this lesson</SubmitButton>
                 <p className="note">
                   {canMemberCancel(cfg, date, now)
-                    ? `Free cancellation in the app until ${prettyTime(cfg.cancelCutoff)} ${prettyDate(cancelDeadline(cfg, date).date)}. Pay the instructor at the club.`
-                    : "It's past the cancellation cut-off for this day, so any change goes through the front desk."}
+                    ? `You can cancel in the app until ${prettyTime(cfg.cancelCutoff)} on ${prettyDate(cancelDeadline(cfg, date).date)}. Pay the instructor at the club.`
+                    : "To cancel this one after booking, call the front desk."}
                 </p>
               </form>
             )}

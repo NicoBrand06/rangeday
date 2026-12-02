@@ -7,7 +7,6 @@ import { cancelBooking, createBooking } from "@/lib/booking";
 import { getCtx } from "@/lib/context";
 import { notify } from "@/lib/notify";
 import { setAttendance } from "@/lib/staff";
-import { staffUpdateReservation, type ReservationStatus } from "@/lib/shop";
 import { checkInVisit, recordWalkIn, undoCheckIn } from "@/lib/visits";
 import { setRequestStatus } from "@/lib/requests";
 
@@ -76,22 +75,6 @@ export async function resetDemoAction() {
   redirect("/login?reset=1");
 }
 
-// ---- Pro shop reservations ----
-
-export async function reservationAction(formData: FormData) {
-  await requireStaff();
-  const { db, cfg } = await getCtx();
-  const id = Number(formData.get("id"));
-  const to = String(formData.get("to")) as ReservationStatus;
-  const r = await staffUpdateReservation(db, cfg, id, to, String(formData.get("note") ?? ""));
-  if (r.ok) {
-    const row = (await db.execute({ sql: "SELECT user_id FROM reservations WHERE id = ?", args: [id] })).rows[0];
-    if (row) await notify({ kind: "reservation", userId: Number(row.user_id), reservationId: id, status: to });
-  }
-  const words: Record<string, string> = { confirmed: "Confirmed. The member now sees “Ready for pickup”.", declined: "Declined. The member sees your note.", picked_up: "Marked as picked up." };
-  back("/staff/reservations", r.ok ? { msg: words[to] ?? "Updated." } : { error: r.error });
-}
-
 // ---- Member requests ("Let the shop know") ----
 
 export async function requestStatusAction(formData: FormData) {
@@ -101,6 +84,8 @@ export async function requestStatusAction(formData: FormData) {
   const r = await setRequestStatus(db, Number(formData.get("id")), to, staff.id);
   // Only ever go back to the requests page, whatever the form says.
   const url = new URL(String(formData.get("back") || "/staff/requests"), "http://x");
+  url.searchParams.delete("msg");
+  url.searchParams.delete("error");
   const path = url.pathname === "/staff/requests" ? url.pathname : "/staff/requests";
   const params = Object.fromEntries(url.searchParams);
   back(path, r.ok ? { ...params, msg: to === "done" ? "Marked done. The member sees it in the app." : "Marked in progress. The member sees it in the app." } : { ...params, error: r.error });

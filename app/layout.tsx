@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { cfg } = await getCtx();
   return {
     title: `RangeDay · ${cfg.clubName}`,
-    description: "Book range sessions and lessons, RSVP to events and reserve pro shop items.",
+    description: "Book range sessions and lessons, see how busy the club is, and sign up for events.",
   };
 }
 

@@ -43,7 +43,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <div className="lbl">Delete account</div>
             <form action={deleteAccountAction}>
               <p className="muted">
-                This cancels your upcoming bookings, lessons, RSVPs and pickups, and removes your name and email. The club keeps
+                This cancels your upcoming bookings, lessons and event sign-ups, and removes your name and email. The club keeps
                 anonymous history (for example, that a field was booked). This can&apos;t be undone.
               </p>
               <label className="field"><span>Enter your password to confirm</span><input className="input" type="password" name="password" autoComplete="current-password" required /></label>

@@ -2,16 +2,12 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { getCtx } from "@/lib/context";
 import { demoMode } from "@/lib/db";
-import { slotsFor } from "@/lib/config";
-import { busyByArea, clubWide } from "@/lib/busy";
+import { activityLabel, finestSlot, slotsFor } from "@/lib/config";
 import { lessonSchedule } from "@/lib/lessons";
 import { bookingsOn, dayStats, members, type DeskBooking } from "@/lib/staff";
-import { openReservations } from "@/lib/shop";
 import { visitsOn } from "@/lib/visits";
 import { requestCounts } from "@/lib/requests";
 import { addDays, prettyDate, prettyTime } from "@/lib/time";
-import AreaBusyList from "@/components/AreaBusyList";
-import BusyMeter from "@/components/BusyMeter";
 import SubmitButton from "@/components/SubmitButton";
 import { attendanceAction, phoneBookingAction, resetDemoAction, staffCancelAction, visitCheckInAction, walkInAction } from "./actions";
 
@@ -35,32 +31,48 @@ function Act({ action, id, date, to, label, cls = "sec" }: { action: (f: FormDat
   );
 }
 
+/** One big "Check in" button per row. Everything else (no-show, undo, cancel) sits in a small "More" menu. */
+function RowActions({ b, date, isToday, started }: { b: DeskBooking; date: string; isToday: boolean; started: boolean }) {
+  const extra: React.ReactNode[] = [];
+  if (isToday && b.status === "booked" && started) extra.push(<Act key="ns" action={attendanceAction} id={b.id} date={date} to="no_show" label="Mark no-show" cls="danger" />);
+  if (isToday && (b.status === "checked_in" || b.status === "no_show")) extra.push(<Act key="undo" action={attendanceAction} id={b.id} date={date} to="booked" label={b.status === "checked_in" ? "Undo check-in" : "Undo no-show"} />);
+  if (b.status === "booked" && !started) extra.push(<Act key="c" action={staffCancelAction} id={b.id} date={date} label="Cancel booking" cls="danger" />);
+  return (
+    <div className="actions">
+      {isToday && b.status === "booked" && <Act action={attendanceAction} id={b.id} date={date} to="checked_in" label="Check in" cls="checkin" />}
+      {extra.length > 0 && (
+        <details className="more">
+          <summary aria-label={`More actions for ${b.member_name}`}>More</summary>
+          <div className="more-menu">{extra}</div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export default async function StaffToday({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   await requireStaff();
   const { db, cfg, now } = await getCtx();
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : now.date;
   const walkaround = cfg.activities.filter((a) => a.active && a.mode === "walkaround");
-  const [rows, areas, memberList, stations, pending, lessons, visits, requests] = await Promise.all([
+  const [rows, memberList, stations, lessons, visits, requests] = await Promise.all([
     bookingsOn(db, date),
-    busyByArea(db, cfg, date, now),
     members(db),
     db
-      .execute("SELECT s.id, s.name, s.capacity FROM stations s JOIN activities a ON a.key = s.activity WHERE s.active = 1 AND a.active = 1 AND a.mode != 'walkaround' ORDER BY a.sort, s.id")
-      .then((r) => r.rows as unknown as { id: number; name: string; capacity: number }[]),
-    openReservations(db, cfg).then((r) => r.filter((x) => x.status === "pending")),
+      .execute("SELECT s.id, s.name, s.capacity, a.label AS area FROM stations s JOIN activities a ON a.key = s.activity WHERE s.active = 1 AND a.active = 1 AND a.mode != 'walkaround' ORDER BY a.sort, s.id")
+      .then((r) => r.rows as unknown as { id: number; name: string; capacity: number; area: string }[]),
     lessonSchedule(db, date, date).then((l) => l.filter((x) => x.status === "booked")),
     walkaround.length ? visitsOn(db, date, walkaround[0].key) : Promise.resolve([]),
     requestCounts(db).then((c) => c.byStatus),
   ]);
   const stats = dayStats(rows, now, date);
-  const club = clubWide(areas);
-  const peak = Math.max(0, ...club.map((h) => h.pct));
   const showCancelled = sp.show === "all";
   const visible = rows.filter((r) => showCancelled || r.status !== "cancelled");
   const isToday = date === now.date;
   const isPastDay = date < now.date;
-  const times = slotsFor(cfg, date).filter((t) => !isToday || t > now.time);
+  // Every start time any area uses (sporting clays runs every 15 minutes); the server checks each area's own times.
+  const times = slotsFor(cfg, date, finestSlot(cfg)).filter((t) => !isToday || t > now.time);
   const onCourse = visits.filter((v) => v.kind === "checked_in");
   const expected = visits.filter((v) => v.kind === "expected");
 
@@ -81,8 +93,6 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
         <div className="kpi"><small>Bookings</small><b>{stats.total}</b></div>
         <div className="kpi"><small>Checked in</small><b>{stats.checkedIn}</b></div>
         <div className="kpi"><small>No-shows</small><b className={stats.noShows ? "alert" : ""}>{stats.noShows}</b></div>
-        <div className="kpi" title="North Star: share of bookings made in the app"><small>Booked in app</small><b>{stats.total ? Math.round((stats.fromApp / stats.total) * 100) : 0}%</b></div>
-        <div className="kpi"><small>Peak busy</small><b>{peak}%</b></div>
       </div>
 
       <div className="desk-grid">
@@ -97,7 +107,7 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Time</th><th>Member</th><th>Field / area</th><th>Party</th><th>Source</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr>
+                  <tr><th>Time</th><th>Member</th><th>Lane / field</th><th>People</th><th>Source</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {visible.length === 0 && <tr><td colSpan={7} className="empty">No bookings on this day.</td></tr>}
@@ -107,17 +117,17 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
                       <tr key={b.id} style={b.status === "cancelled" ? { opacity: 0.55 } : undefined}>
                         <td>{prettyTime(b.start_time)}</td>
                         <td>{b.member_name}<br /><span className="muted">#{b.member_no}</span></td>
-                        <td>{b.station_name}{Number(b.shared) ? <><br /><span className="muted">shared</span></> : null}</td>
+                        <td>
+                          {/* The lane or field the app assigned, under its area */}
+                          <strong>{b.station_name}</strong>
+                          {b.station_name !== activityLabel(cfg, b.activity) && <><br /><span className="muted">{activityLabel(cfg, b.activity)}</span></>}
+                          {Number(b.shared) ? <><br /><span className="muted">shared</span></> : null}
+                        </td>
                         <td>{b.party_size}</td>
                         <td>{b.source === "app" ? "App" : "Phone"}</td>
                         <td><StatusTag b={b} started={started} /></td>
                         <td>
-                          <div className="actions">
-                            {isToday && b.status === "booked" && <Act action={attendanceAction} id={b.id} date={date} to="checked_in" label="Check in" cls="" />}
-                            {isToday && b.status === "booked" && started && <Act action={attendanceAction} id={b.id} date={date} to="no_show" label="No-show" cls="danger" />}
-                            {isToday && (b.status === "checked_in" || b.status === "no_show") && <Act action={attendanceAction} id={b.id} date={date} to="booked" label="Undo" />}
-                            {b.status === "booked" && !started && <Act action={staffCancelAction} id={b.id} date={date} label="Cancel" cls="danger" />}
-                          </div>
+                          <RowActions b={b} date={date} isToday={isToday} started={started} />
                         </td>
                       </tr>
                     );
@@ -129,7 +139,7 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
 
           {walkaround[0] && (
             <section className="panel" aria-labelledby="course-h">
-              <h2 id="course-h">{walkaround[0].label}: walk-around check-ins</h2>
+              <h2 id="course-h">{walkaround[0].label}: walk-in check-ins</h2>
               <p className="muted" style={{ marginBottom: 8 }}>
                 No bookings here. Check people in as they arrive so members can see how busy the course is.
                 {" "}{onCourse.reduce((n, v) => n + Number(v.party_size), 0)} people checked in, {expected.reduce((n, v) => n + Number(v.party_size), 0)} planning to come.
@@ -191,9 +201,13 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
                     {memberList.map((m) => <option key={m.id} value={m.id}>{m.name} (#{m.member_no})</option>)}
                   </select>
                 </label>
-                <label className="field"><span>Field or area</span>
+                <label className="field"><span>Field, lane or area</span>
                   <select name="station" className="input">
-                    {stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    {[...new Set(stations.map((s) => s.area))].map((area) => (
+                      <optgroup key={area} label={area}>
+                        {stations.filter((s) => s.area === area).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </optgroup>
+                    ))}
                   </select>
                 </label>
                 <div className="row" style={{ alignItems: "flex-end" }}>
@@ -202,7 +216,7 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
                       {times.map((t) => <option key={t} value={t}>{prettyTime(t)}</option>)}
                     </select>
                   </label>
-                  <label className="field" style={{ width: 90 }}><span>Party</span>
+                  <label className="field" style={{ width: 90 }}><span>People</span>
                     <input name="party" type="number" min={1} max={5} defaultValue={1} className="input" />
                   </label>
                 </div>
@@ -216,21 +230,10 @@ export default async function StaffToday({ searchParams }: { searchParams: Promi
             <p className="muted">{lessons.length ? `${lessons.length} booked ›` : "None booked ›"}</p>
           </Link>
 
-          <Link href="/staff/reservations" className="panel" style={{ display: "block" }}>
-            <h2>Pro shop reservations</h2>
-            <p className="muted">{pending.length ? `${pending.length} waiting for you to confirm or decline ›` : "Nothing waiting. Nice."}</p>
-          </Link>
-
           <Link href="/staff/requests" className="panel" style={{ display: "block" }}>
             <h2>Member requests</h2>
             <p className="muted">{requests.open ? `${requests.open} open${requests.in_progress ? `, ${requests.in_progress} in progress` : ""} ›` : requests.in_progress ? `${requests.in_progress} in progress ›` : "Nothing waiting. Nice."}</p>
           </Link>
-
-          <section className="panel">
-            <h2>How busy · {prettyDate(date)}</h2>
-            <BusyMeter hours={club} now={now} date={date} title="Whole club" basis="All areas" id="desk-busy" />
-            <AreaBusyList areas={areas} now={now} date={date} links={false} />
-          </section>
 
           {demoMode() && (
             <section className="panel">

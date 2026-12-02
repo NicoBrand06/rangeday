@@ -1,15 +1,11 @@
-import Link from "next/link";
 import { weekday } from "@/lib/time";
+import DayStrip from "./DayStrip";
 
+/** Today is labelled "Today"; other days show the weekday. */
 export default function DayPicker({ dates, current, today, href }: { dates: string[]; current: string; today: string; href: (d: string) => string }) {
   return (
-    <nav className="days" aria-label="Day">
-      {dates.map((d) => (
-        <Link key={d} href={href(d)} className={d === current ? "on" : ""} aria-current={d === current ? "date" : undefined}>
-          {d === today ? "Today" : weekday(d)}
-          <b>{Number(d.slice(8))}</b>
-        </Link>
-      ))}
-    </nav>
+    <DayStrip
+      days={dates.map((d) => ({ date: d, href: href(d), top: d === today ? "Today" : weekday(d), num: Number(d.slice(8)), on: d === current }))}
+    />
   );
 }

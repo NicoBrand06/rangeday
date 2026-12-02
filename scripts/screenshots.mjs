@@ -63,7 +63,7 @@ await phone.waitForURL(/new=1/);
 await phone.goto(`${base}/book?activity=pond`);
 await phone.locator(".days a").nth(4).click();
 await settle(phone);
-await phone.locator("a.slot.few, a.slot.open").filter({ hasNotText: "0 of" }).first().click();
+await phone.locator("a.slot.open").filter({ hasNotText: "5 places left" }).first().click();
 await phone.waitForSelector("#confirm");
 await phone.evaluate(() => document.querySelector("#confirm")?.scrollIntoView());
 await phone.evaluate(() => window.scrollBy(0, -170));
@@ -94,18 +94,9 @@ await shot(phone, "06-lesson");
 // Events with a waitlist
 await phone.goto(`${base}/events`);
 await shot(phone, "07-events");
-await phone.locator("a.item", { hasText: "waitlist open" }).first().click();
-await phone.waitForURL(/events\/\d+/);
-await phone.click("text=Join the waitlist");
-await phone.waitForURL(/waitlisted=1/);
+await phone.locator("button", { hasText: "Join waitlist" }).first().click();
+await phone.waitForURL(/waitlisted=/);
 await shot(phone, "08-waitlist");
-
-// Pro shop
-await phone.goto(`${base}/shop/4`);
-await phone.click("button[aria-label='One more item']");
-await phone.click("form button.btn");
-await phone.waitForURL(/reserved=1/);
-await shot(phone, "09-reserved");
 
 // Let the shop know
 await phone.goto(`${base}/requests`);
@@ -119,14 +110,13 @@ await shot(desk, "11-staff-lessons");
 await desk.goto(`${base}/staff/instructors/1`);
 await shot(desk, "12-staff-instructor");
 await desk.goto(`${base}/staff/events`);
-await desk.locator("tr", { hasText: "Full" }).first().locator("text=Manage").click();
+await desk.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+await desk.locator("tr", { hasText: "full" }).first().locator("text=Manage").click();
 await desk.waitForURL(/events\/\d+/);
 await shot(desk, "13-staff-event-waitlist");
 await desk.goto(`${base}/staff/settings?tab=areas`);
 await shot(desk, "14-staff-settings-areas");
-await desk.goto(`${base}/staff/reservations`);
-await shot(desk, "15-staff-reservations");
-await desk.goto(`${base}/staff/requests?status=all`);
+await desk.goto(`${base}/staff/requests`);
 await shot(desk, "17-staff-requests");
 
 // Put the demo back the way it was

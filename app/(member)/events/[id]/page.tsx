@@ -24,7 +24,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
       <div className="bar">
         <Link href="/events" className="back">‹ Events</Link>
         <h1>{e.title}</h1>
-        <p>{e.category}{series ? ` · ${describeRule(series)}` : ""}</p>
+        <p>{series ? describeRule(series) : prettyDate(e.date)}</p>
       </div>
       <div className="pad">
         {sp.joined && <p className="note ok" role="status">You&apos;re on the list. See you there.</p>}
@@ -48,19 +48,19 @@ export default async function EventPage({ params, searchParams }: { params: Prom
         {e.cancelled ? (
           <p className="note error">This event has been cancelled by the club.</p>
         ) : started ? (
-          <p className="note">This event has started, so sign-ups are closed.</p>
+          <p className="note">This event has started, so you can't sign up now.</p>
         ) : e.mine ? (
           <form action={rsvpAction}>
             <input type="hidden" name="id" value={e.id} />
             <input type="hidden" name="going" value="0" />
             {e.mine === "waitlist" && <p className="note">You&apos;re <strong>#{e.my_position}</strong> on the waitlist. If someone cancels, you&apos;re moved in automatically.</p>}
-            <SubmitButton className="btn danger" pending="Updating…">{e.mine === "going" ? "Cancel my RSVP" : "Leave the waitlist"}</SubmitButton>
+            <SubmitButton className="btn danger" pending="Updating…">{e.mine === "going" ? "Cancel my place" : "Leave the waitlist"}</SubmitButton>
           </form>
         ) : (
           <form action={rsvpAction}>
             <input type="hidden" name="id" value={e.id} />
             <input type="hidden" name="going" value="1" />
-            <SubmitButton pending="Signing up…">{left > 0 ? "RSVP, I'm going" : "Join the waitlist"}</SubmitButton>
+            <SubmitButton pending="Signing up…">{left > 0 ? "Sign up" : "Join waitlist"}</SubmitButton>
             {left === 0 && <p className="muted" style={{ marginTop: 8 }}>{e.waiting ? `${e.waiting} ahead of you. ` : ""}You&apos;ll get a place automatically if someone cancels.</p>}
           </form>
         )}

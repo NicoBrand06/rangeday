@@ -1,6 +1,6 @@
 import type { Client } from "@libsql/client";
 import { crowdFor, type Crowd } from "./booking";
-import { slotsFor, type ActivityMode, type ClubConfig } from "./config";
+import { areaSlots, slotsFor, type ActivityMode, type ClubConfig } from "./config";
 import type { ClubNow } from "./time";
 import { peopleOnCourse } from "./visits";
 
@@ -39,7 +39,8 @@ export async function busyByArea(db: Client, cfg: Cfg, date: string, now: ClubNo
   const slots = slotsFor(cfg, date);
   if (!slots.length) return [];
   const hours = openHours(cfg, date);
-  const slotsIn = (h: number) => slots.filter((t) => hourOf(t) === h);
+  // Each area has its own start times (every 15 minutes for sporting clays, 30 for the rest).
+  const slotsIn = (activity: string, h: number) => areaSlots(cfg, activity, date).filter((t) => hourOf(t) === h);
 
   const stationRs = await db.execute("SELECT activity, count(*) AS n FROM stations WHERE active = 1 GROUP BY activity");
   const stationsOf = new Map(stationRs.rows.map((r) => [String(r.activity), Number(r.n)]));
@@ -64,7 +65,7 @@ export async function busyByArea(db: Client, cfg: Cfg, date: string, now: ClubNo
     } else {
       rows = hours.map((h) => {
         const u = used.get(`${a.key}|${h}`) ?? { parties: 0, people: 0 };
-        const n = slotsIn(h).length;
+        const n = slotsIn(a.key, h).length;
         return a.mode === "slot" ? toHour(h, u.parties, (stationsOf.get(a.key) ?? 0) * n) : toHour(h, u.people, (a.perSlot ?? 1) * n);
       });
     }
@@ -90,23 +91,27 @@ export function areaNow(hours: HourBusy[], now: ClubNow, date = now.date): { cur
   return { current: hours.find((x) => x.hour === hourOf(now.time)) ?? null, peak };
 }
 
-/** A one-line summary for the top of the meter. */
-export function busySummary(hours: HourBusy[], now: ClubNow, date = now.date): { headline: string; tip: string | null } {
-  if (!hours.length) return { headline: "Closed", tip: null };
+/**
+ * One plain sentence about an area for a day, e.g. "Right now: Quiet. Best time left today: 4 pm."
+ * `level` is set only when there is a "right now" (today, while open), so the screen can show the
+ * word in a matching badge. The best time is the quietest hour still ahead (earliest if tied).
+ */
+export function busySummary(hours: HourBusy[], now: ClubNow, date = now.date): { level: Level | null; headline: string; tip: string | null } {
+  if (!hours.length) return { level: null, headline: "Closed this day", tip: null };
+  const quietest = (xs: HourBusy[]) => (xs.length ? xs.reduce((a, b) => (b.pct < a.pct ? b : a)) : null);
   const peak = hours.reduce((a, b) => (b.pct > a.pct ? b : a));
   if (date !== now.date) {
-    return { headline: `Busiest: ${fmtHour(peak.hour)}`, tip: date < now.date ? null : "Based on bookings and planned visits so far" };
+    if (date < now.date) return { level: null, headline: `Level at peak: ${LEVEL_LABEL[peak.level]}`, tip: null };
+    return { level: null, headline: `Best time: ${fmtHour(quietest(hours)!.hour)}`, tip: null };
   }
   const h = hourOf(now.time);
   const open = hours[0].hour;
   const close = hours[hours.length - 1].hour + 1;
-  const rest = hours.filter((x) => x.hour > h);
-  const quietest = rest.length ? rest.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
-  const tip = quietest ? `Quietest time left today: ${fmtHour(quietest.hour)}` : null;
-  if (h < open) return { headline: `Opens at ${fmtHour(open)}`, tip: `Busiest today: ${fmtHour(peak.hour)}` };
-  if (h >= close) return { headline: "Closed for the day", tip: null };
+  if (h >= close) return { level: null, headline: "Closed for the day", tip: null };
+  if (h < open) return { level: null, headline: `Opens at ${fmtHour(open)}`, tip: `Best time today: ${fmtHour(quietest(hours)!.hour)}` };
   const current = hours.find((x) => x.hour === h) ?? hours[0];
-  return { headline: `Right now: ${LEVEL_LABEL[current.level]}`, tip };
+  const best = quietest(hours.filter((x) => x.hour > h));
+  return { level: current.level, headline: `Right now: ${LEVEL_LABEL[current.level]}`, tip: best ? `Best time left today: ${fmtHour(best.hour)}` : null };
 }
 
 export const LEVEL_LABEL: Record<Level, string> = { quiet: "Quiet", moderate: "Moderate", busy: "Busy" };

@@ -40,14 +40,14 @@ export async function planVisit(
   now: ClubNow,
 ): Promise<Result<{ id: number }>> {
   const a = walkaround(cfg, v.activity);
-  if (!a) return { ok: false, error: "That area isn't a walk-around course." };
+  if (!a) return { ok: false, error: "That area isn't a walk-in area." };
   if (!bookableDates(cfg, now).includes(v.date)) return { ok: false, error: `You can plan visits up to ${cfg.bookingDays} days ahead.` };
   const slots = slotsFor(cfg, v.date);
   if (!slots.length) return { ok: false, error: "The club is closed that day." };
   if (!slots.includes(v.time)) return { ok: false, error: "Pick a time while the club is open." };
   if (isPast(v.date, v.time, now)) return { ok: false, error: "That time has passed. Pick a later time." };
   if (!Number.isInteger(v.partySize) || v.partySize < 1 || v.partySize > MAX_VISIT_PARTY)
-    return { ok: false, error: `Party size is 1 to ${MAX_VISIT_PARTY}. For a bigger group, call the front desk.` };
+    return { ok: false, error: `Groups can be 1 to ${MAX_VISIT_PARTY} people. For a bigger group, call the front desk.` };
   const dup = await db.execute({
     sql: "SELECT 1 FROM visits WHERE user_id = ? AND activity = ? AND date = ? AND kind = 'expected'",
     args: [v.userId, v.activity, v.date],
@@ -79,7 +79,7 @@ export async function checkInVisit(db: Client, id: number, now: ClubNow): Promis
 
 /** Staff: a group walked up without planning ahead. */
 export async function recordWalkIn(db: Client, cfg: Pick<ClubConfig, "activities">, activity: string, partySize: number, now: ClubNow): Promise<Result<{ id: number }>> {
-  if (!walkaround(cfg, activity)) return { ok: false, error: "That area isn't a walk-around course." };
+  if (!walkaround(cfg, activity)) return { ok: false, error: "That area isn't a walk-in area." };
   if (!Number.isInteger(partySize) || partySize < 1 || partySize > 50) return { ok: false, error: "Enter how many people (1 to 50)." };
   const rs = await db.execute({
     sql: "INSERT INTO visits (activity,user_id,date,time,party_size,kind,source) VALUES (?,NULL,?,?,?,'checked_in','desk')",
