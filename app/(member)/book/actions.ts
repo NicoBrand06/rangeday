@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { cancelBooking, createBooking } from "@/lib/booking";
+import { bookFreeLane, cancelBooking } from "@/lib/booking";
 import { getCtx } from "@/lib/context";
 import { bookLesson, cancelLesson } from "@/lib/lessons";
 import { notify } from "@/lib/notify";
@@ -16,13 +16,10 @@ export async function bookSlot(formData: FormData) {
   const activity = str(formData, "activity");
   const date = str(formData, "date");
   const time = str(formData, "time");
-  const result = await createBooking(
-    db,
-    cfg,
-    { userId: user.id, stationId: Number(formData.get("station")), date, time, partySize: Number(formData.get("party")) },
-    now,
-  );
-  if (!result.ok) redirect(`/book?${new URLSearchParams({ activity, date, time, error: result.error })}`);
+  const kind = str(formData, "kind");
+  // Members choose the area, time and party size; the app picks a free lane or field for them.
+  const result = await bookFreeLane(db, cfg, { userId: user.id, activity, kind: kind || null, date, time, partySize: Number(formData.get("party")) }, now);
+  if (!result.ok) redirect(`/book?${new URLSearchParams({ activity, ...(kind ? { kind } : {}), date, time, error: result.error })}`);
   await notify({ kind: "booking", userId: user.id, bookingId: result.id });
   revalidatePath("/", "layout");
   redirect(`/account/bookings/${result.id}?new=1`);

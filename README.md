@@ -1,6 +1,6 @@
 # RangeDay
 
-**A member app for a private sporting club: book a field or a lesson, see how busy each area is, RSVP to events, reserve pro shop gear, and give the front desk one screen for the whole day.**
+**A member app for a private sporting club: book a field or a lesson, see how busy each area is, sign up for events, tell the shop about a problem, and give the front desk one screen for the whole day.**
 
 Built from my product case study ([RangeDay_Product_Case_Study.pdf](RangeDay_Product_Case_Study.pdf)) and its [wireframes](wireframes.html). Mobile-first, with a staff console for tablet or desktop. **Status: working beta**, with real accounts and a real database. A club's staff can run it from one admin area.
 
@@ -14,7 +14,7 @@ Built from my product case study ([RangeDay_Product_Case_Study.pdf](RangeDay_Pro
   <img src="docs/screenshots/05-walkaround.png" width="200" alt="Walk-around clays course: busy forecast, no booking">
   <img src="docs/screenshots/06-lesson.png" width="200" alt="Book a lesson: instructors and their open times">
 </p>
-<img src="docs/screenshots/10-staff-today.png" width="820" alt="Staff desk: bookings with check-in, clays walk-in check-ins, busy meter per area">
+<img src="docs/screenshots/10-staff-today.png" width="820" alt="Staff desk: bookings with check-in and the assigned lane">
 
 ---
 
@@ -33,29 +33,28 @@ At the club (850 members, about 600 active), **everything runs through the front
 
 | Persona | Job to be done | What they get |
 |---|---|---|
-| **Sam, weekend member** | Lock in a Saturday slot or a lesson without calling | Book any time in a few taps; see how busy each area is; reserve shells before driving out |
-| **Jordan, front desk lead** | Keep the day running | App and phone bookings in one list, one-tap check-in, clays walk-in check-ins, lesson schedule, pickup queue, member request queue |
-| **Club manager** | Set the club up and measure it | Settings for hours, areas, policies, shop and branding; staff accounts; utilization and no-show tracking |
+| **Sam, weekend member** | Lock in a Saturday slot or a lesson without calling | Book any time in a few taps; see how busy each area is before driving out |
+| **Jordan, front desk lead** | Keep the day running | App and phone bookings in one list, one-tap check-in, the assigned lane for each booking, lesson schedule, member request queue |
+| **Club manager** | Set the club up and measure it | Settings for hours, areas, policies and branding; staff accounts; utilization and no-show tracking |
 
 ## What's in the beta
 
 | Area | What it does |
 |---|---|
-| **Three booking types** | Each area is set to one of three types. **Slot-booked** (5-Stand, Trap, Skeet): your own field per 30-minute slot, which can be fully booked. **Shared** (Flat range, Fishing pond, Archery range): book a time but share the area, up to 5 people per slot (configurable), showing *"2 of 5 booked"*. **Walk-around** (the 15-station clays course): no booking and never "full". It shows *Quiet / Moderate / Busy* from desk check-ins and optional "Planning to come?" visits. |
-| **Lessons** | Pick a discipline and a date, see which instructors are free (name, specialty, open times), and book. Staff add instructors, set weekly availability, block days off and see the schedule. An instructor can never be double-booked. |
-| **Busy meter, per area** | Hour by hour for every area and any day, measured the way that area is used: fields booked, people out of the limit, or people on the course. |
-| **Events** | Repeating events (*Sunset Clays* weekly, *Members Shoot* first Saturday monthly, the yearly *Rodeo*) plus one-offs like the *Color Shoot*. RSVP with a **waitlist** when full: when someone cancels or staff add places, the next person moves up automatically. Staff see the Going and Waitlist lists. |
-| **Reserve for pickup** | Reserve an item; staff confirm or decline with a note. Requests expire after X days if unanswered, and holds X days after confirmation (default 3). No stock count, no payment. |
-| **Let the shop know** | From the **Tell the shop** button at the top of every screen, members send non-urgent requests or problem reports to the pro shop (*"Trap launcher is out of clays"*): pick an area and a type, and write a short note. An "Urgent or safety issue? Call the shop" line comes first. Staff work a queue filtered by status and area, and mark requests In progress or Done. Who handled each one, and when, is saved. It's one-way, with no chat, and every request is kept as a permanent log for spotting patterns. |
+| **Booking, matched to the ranch** | Members pick the **area, time and party size**, and the app gives them a free lane or field (shown after booking, and on the staff Desk). **Flat range:** 6 handgun + 4 long gun lanes; members answer one question, *"Handgun or long gun?"*, before seeing times. **Sporting clays:** 5 starting stations with start times **every 15 minutes**. **5-Stand, Trap, Skeet, High Tower:** one field each, every 30 minutes. **Fishing pond, Archery range:** shared, up to 5 people per slot (*"3 places left"*). Lanes, lane types and start-time intervals are all set in Settings. |
+| **Lessons** | Pick a discipline and a date, and see only the instructors who have open times; if nobody does, it says *"No openings today."* Staff add instructors, set weekly availability, block days off and see the schedule. An instructor can never be double-booked. |
+| **How busy, per area** | **Home:** each area has a capacity bar (0–100% full right now) with one word next to it. **Booking page:** no chart. Each open time carries its own coloured dot and word (*"8:00 am · ● Quiet"*), under one line: *"Quiet times are marked green."* Green = Quiet (under 35%), amber = Moderate (35–69%), red = Busy (70%+), always with the word. |
+| **Events** | Repeating events (*Sunset Clays* weekly, *Members Shoot* first Saturday monthly, the yearly *Rodeo*) plus one-offs like the *Color Shoot*. Members see the next 4 weeks (with **Show more**) and a clear **Sign up** button on each event, or **Join waitlist** when it's full: when someone cancels or staff add places, the next person moves up automatically. Staff see the Going and Waitlist lists. |
+| **Easy to use** | Built for members of every age: one list of areas on Home, each with a status word and one big **Book** button. 18px text, buttons at least 48px tall, strong contrast, and nothing shown by colour alone. On the Book screen you pick a day (the chosen day is always in view, with "Today" on today), then see the date as a heading ("Friday, 4 December") and its times. Open times are white buttons that turn dark navy when tapped, full times are greyed out with "Full", and past times are hidden. A fully booked day says *"Fully booked. Try another day."* and offers the next day with openings. Tapping a time opens one **check your booking** screen (area, day, time, people, **Confirm booking**), then **You're booked**, with **Add to calendar**. |
+| **Let the shop know** | From the **Tell the shop** button at the top of every screen, members send non-urgent requests or problem reports to the pro shop (*"Trap launcher is out of clays"*): pick an area and a type, and write a short note. An "Urgent or safety issue? Call the shop" line comes first. Staff work a queue with a simple Open / Done switch, and mark requests In progress or Done. Who handled each one, and when, is saved. It's one-way, with no chat, and every request is kept as a permanent log for spotting patterns. |
 | **Accounts** | Email and password sign-up, log in and out, change password, delete account. Staff role, with every staff page *and* action checked on the server. |
-| **Club settings** | One admin page for club name, logo, colours, opening hours, areas and booking types, fields, pro shop items and policies. Nothing is hard-coded. |
-| **Staff desk** | Today's bookings (app and phone), check-in and no-shows, clays check-ins, phone bookings under the same rules, the lesson schedule, events, the pickup queue and a People page. |
+| **Club settings** | One admin page for club name, logo, colours, shop phone number, opening hours, areas and booking types, fields and policies. Nothing is hard-coded. |
+| **Staff desk** | Today's bookings (app and phone) with one big **Check in** button per row (no-show, undo and cancel sit under **More**), three daily counts (bookings, checked in, no-shows), the lane or field each booking was given, phone bookings under the same rules, the lesson schedule, events (each repeating event is one row that opens to show its dates), the member request queue and a People page. |
 
 <p>
-  <img src="docs/screenshots/03-book-slot.png" width="190" alt="Slot-booked field: open, 1–2 left and full times">
+  <img src="docs/screenshots/03-book-slot.png" width="190" alt="Slot-booked trap field: open and full times">
   <img src="docs/screenshots/07-events.png" width="190" alt="Events with waitlist status">
   <img src="docs/screenshots/08-waitlist.png" width="190" alt="On the waitlist with position">
-  <img src="docs/screenshots/09-reserved.png" width="190" alt="Pickup reservation waiting for staff">
 </p>
 <img src="docs/screenshots/12-staff-instructor.png" width="820" alt="Staff: instructor weekly availability and days off">
 <img src="docs/screenshots/14-staff-settings-areas.png" width="820" alt="Staff settings: areas and their booking types">
@@ -69,7 +68,8 @@ At the club (850 members, about 600 active), **everything runs through the front
 | Later | Why not now |
 |---|---|
 | **Payments** | The billing vendor has no API until late 2027, and members pay at the counter today. |
-| **POS / inventory integration** | The highest-value idea in the research, but it depends on the club's system. "Reserve, then staff confirm" gets most of the benefit with zero integration risk. |
+| **Pro shop: reserve for pickup** | Built in the beta, then removed to keep the app simple. Deferred to a later phase, together with POS integration. |
+| **POS / inventory integration** | The highest-value idea in the research, but it depends on the club's system. Comes back with the pro shop. |
 | **Push notifications, SMS and emails** | They need outside services. Every status is shown in the app, and `lib/notify.ts` is the single place to add them. |
 | **Email verification and self-serve password reset** | They need email. For now, staff can issue a one-time temporary password from the People page. |
 | **Lessons and events reserving a field** | A trap lesson doesn't yet block a trap field. Staff can book the field alongside. |
@@ -81,13 +81,13 @@ At the club (850 members, about 600 active), **everything runs through the front
 
 | Metric | Type | Baseline → 6-month target | How the app measures it |
 |---|---|---|---|
-| **Self-serve booking share** | **North Star** | 0% → 60% | Every booking records its source (`app` or `phone`); shown live as *Booked in app* on the desk |
+| **Self-serve booking share** | **North Star** | 0% → 60% | Every booking records its source (`app` or `phone`); recorded on every booking (left off the daily desk view to keep it simple) |
 | Booking calls per week | Input | 164 → 70 | Proxy: bookings with source `phone` |
 | No-show rate | Input | 9% → 5% | One-tap check-in and no-show on the desk |
-| Peak utilization | Input | 71% → 80% | The busy meter's formula, per area |
+| Peak utilization | Input | 71% → 80% | The busyness formula, per area |
 | Double-booking incidents | Guardrail | 6/month → 0 | Prevented by database rules for fields, shared areas and instructors; covered by tests |
 
-New in the beta: **waitlist conversion** (promotions ÷ waitlist joins), **pickup decline and expiry rate** (the evidence for POS integration), **lesson utilization** per instructor, and **clays check-ins per hour**.
+New in the beta: **waitlist conversion** (promotions ÷ waitlist joins), **lesson utilization** per instructor, and **lane use** per area (e.g. handgun vs long gun).
 
 ## Try it locally
 
@@ -103,7 +103,7 @@ The first page load creates a local SQLite database (`rangeday.db`). Locally the
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run the app locally |
-| `npm test` | Run the 92 rule tests |
+| `npm test` | Run the 93 rule tests |
 | `npm run reset-db` | Delete the local database; it's rebuilt on the next page load |
 | `npm run screenshots` | Retake the README screenshots (app must be running) |
 
@@ -127,12 +127,11 @@ The first page load creates a local SQLite database (`rangeday.db`). Locally the
 | **Vitest + Playwright** | Rule tests against a real temporary database, plus browser checks of every flow at 360 px, at 390 px and with 200% text size. |
 
 **Where the rules live.** Every rule is in `lib/`, separate from the screens:
-- `booking.ts` (fields and shared areas)
-- `visits.ts` (walk-around course)
+- `booking.ts` (fields, lanes the app assigns, shared areas)
+- `visits.ts` (walk-around areas, if a club sets one up)
 - `lessons.ts`
 - `busy.ts`
 - `events.ts`
-- `shop.ts`
 - `requests.ts` (Let the shop know)
 - `accounts.ts`
 - `staff.ts`
@@ -141,14 +140,14 @@ The first page load creates a local SQLite database (`rangeday.db`). Locally the
 Screens ask "can this happen?" and show the answer in plain English.
 
 **Nothing can be overbooked, even with simultaneous taps:**
-- **Fields:** a unique database index.
+- **Fields and lanes:** a unique database index. When two members race for the last lane, one gets it and the other is told it's full.
 - **Shared areas, lessons, event places and waitlist promotions:** a single SQL statement that checks and saves together.
 
 Tests fire simultaneous requests at each one and check that the limit holds.
 
 ```
-app/(member)/   member screens: home, book (fields, shared, walk-around, lessons), events, shop (+ Let the shop know), account
-app/staff/      staff desk: today, lessons and instructors, events, reservations, requests, people, settings
+app/(member)/   member screens: home, book (fields, lanes, shared areas, lessons), events, requests (Let the shop know), account
+app/staff/      staff desk: today, lessons and instructors, events, requests, people, settings
 app/login, app/signup
 lib/            business rules, data model, migrations, starting data
 tests/          rule tests
@@ -157,7 +156,7 @@ scripts/        reset and screenshot helpers
 
 ## Deploying
 
-The live demo runs on **Vercel** (hosting) and **Turso** (database), both on free plans. Set the environment variables above in Vercel → Settings → Environment Variables, then redeploy. On the first visit the database upgrades itself to the latest structure and creates the club's starting setup.
+The live demo runs on **Vercel** (hosting) and **Turso** (database), both on free plans. Set the environment variables above in Vercel → Settings → Environment Variables, then redeploy. On the first visit the database upgrades itself to the latest structure and creates the club's starting setup. Existing data is kept. After a deploy that changes the demo's sample data, sign in as staff and press **Reset demo data** to see it.
 
 ---
 

@@ -1,63 +1,48 @@
 import type { Client, InStatement } from "@libsql/client";
-import { DEFAULTS, DEFAULT_HOURS, getConfig, saveSettings, slotsFor } from "./config";
+import { DEFAULTS, DEFAULT_HOURS, areaSlots, getConfig, saveSettings } from "./config";
 import { ensureOccurrences } from "./events";
 import { addDays, clubNow, weekday } from "./time";
 
 // Two kinds of starting data:
 // - seedClub(): what any new club starts with: settings, hours, session types, stations,
-//   pro shop items and the event calendar. No people.
-// - seedDemo(): synthetic members, bookings, RSVPs and reservations, only in DEMO_MODE.
+//   instructors and the event calendar. No people.
+// - seedDemo(): synthetic members, bookings, lessons, RSVPs and shop requests, only in DEMO_MODE.
 // Every name and number here is made up. Oak & Feather Ranch is fictional.
 
 export const DEMO_MEMBER_NO = "1042"; // Sam
 export const DEMO_STAFF_NO = "S-01"; // Jordan
 
-// [key, label, booking type, people per slot]. See the activities table in schema.ts.
-const ACTIVITIES: [string, string, "slot" | "shared" | "walkaround", number | null][] = [
-  ["clays", "Sporting clays", "walkaround", 30], // 15-station course: no booking, shows how busy; "busy" from ~30 people
-  ["fivestand", "5-Stand", "slot", null],
-  ["trap", "Trap", "slot", null],
-  ["skeet", "Skeet", "slot", null],
-  ["flat", "Flat range", "shared", 5],
-  ["pond", "Fishing pond", "shared", 5],
-  ["archery", "Archery range", "shared", 5],
+// [key, label, booking type, people per slot, minutes between start times]. See the activities table in schema.ts.
+const ACTIVITIES: [string, string, "slot" | "shared" | "walkaround", number | null, number][] = [
+  ["clays", "Sporting clays", "slot", null, 15], // 15-station course: groups book a start time at one of 5 starting stations
+  ["fivestand", "5-Stand", "slot", null, 30],
+  ["trap", "Trap", "slot", null, 30],
+  ["skeet", "Skeet", "slot", null, 30],
+  ["tower", "High Tower", "slot", null, 30],
+  ["flat", "Flat range", "slot", null, 30], // 6 handgun + 4 long gun lanes; members choose the type, the app picks the lane
+  ["pond", "Fishing pond", "shared", 5, 30],
+  ["archery", "Archery range", "shared", 5, 30],
 ];
 
-// [activity, name, most people in one party]
-const STATIONS: [string, string, number][] = [
-  ["clays", "Sporting clays course (15 stations)", 5],
-  ["fivestand", "5-Stand field", 5],
-  ["trap", "Trap field", 5],
-  ["skeet", "Skeet field", 5],
-  ["flat", "Flat range", 5],
-  ["pond", "Fishing pond", 5],
-  ["archery", "Archery range", 5],
+// [activity, name, most people in one party, lane type (members choose by it; null = no question)]
+const STATIONS: [string, string, number, string | null][] = [
+  ...[1, 2, 3, 4, 5].map((n): [string, string, number, null] => ["clays", `Starting station ${n}`, 5, null]),
+  ["fivestand", "5-Stand field", 5, null],
+  ["trap", "Trap field", 5, null],
+  ["skeet", "Skeet field", 5, null],
+  ["tower", "High Tower", 5, null],
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string, number, string] => ["flat", `Handgun lane ${n}`, 4, "Handgun"]),
+  ...[1, 2, 3, 4].map((n): [string, string, number, string] => ["flat", `Long gun lane ${n}`, 4, "Long gun"]),
+  ["pond", "Fishing pond", 5, null],
+  ["archery", "Archery range", 5, null],
 ];
+const stationId = (name: string) => STATIONS.findIndex((st) => st[1] === name) + 1;
 
 // Fictional instructors: [name, specialty, disciplines, weekly hours [weekday, start, end][]]
 const INSTRUCTORS: [string, string, string, [number, string, string][]][] = [
   ["Dale Whitcomb", "Sporting clays & trap, all levels", "clays,trap,fivestand", [[2, "09:00", "12:00"], [2, "13:00", "17:00"], [4, "09:00", "15:00"], [6, "08:00", "13:00"]]],
   ["Rosa Lindqvist", "Archery: beginners and youth", "archery", [[3, "10:00", "16:00"], [5, "12:00", "17:00"], [6, "09:00", "14:00"], [0, "10:00", "14:00"]]],
   ["Marcus Bell", "Skeet & 5-Stand, competition coaching", "skeet,fivestand,clays", [[1, "13:00", "17:00"], [5, "08:00", "12:00"], [6, "12:00", "17:00"], [0, "09:00", "13:00"]]],
-];
-
-const ITEMS: [string, string, string, number][] = [
-  ["12 ga target load, 7.5 shot", "Ammunition", "Box of 25", 1199],
-  ["12 ga target load, 8 shot", "Ammunition", "Box of 25", 1149],
-  ["12 ga target load, 7.5 shot (flat)", "Ammunition", "Case of 10 boxes", 10999],
-  ["20 ga target load, 8 shot", "Ammunition", "Box of 25", 1249],
-  ["28 ga target load, 8 shot", "Ammunition", "Box of 25", 1899],
-  [".410 target load, 8.5 shot", "Ammunition", "Box of 25", 1949],
-  ["Shooting vest, mesh", "Apparel", "Sizes S to XXL", 5499],
-  ["Ranch logo cap", "Apparel", "One size", 2400],
-  ["Shell pouch, canvas", "Apparel", "Belt clip", 2999],
-  ["Shooting gloves", "Apparel", "Sizes S to XL", 3499],
-  ["Shooting glasses, amber", "Accessories", "One size", 3999],
-  ["Shooting glasses, clear", "Accessories", "One size", 3999],
-  ["Foam earplugs", "Accessories", "Pack of 10 pairs", 599],
-  ["Electronic earmuffs", "Accessories", "NRR 22", 6999],
-  ["Choke tube wrench", "Accessories", "Fits 12 and 20 ga", 1499],
-  ["Shotgun cleaning kit", "Accessories", "12, 20 and 28 ga", 2999],
 ];
 
 /** Next date on or after `from` that falls on `dow` (0 = Sunday). */
@@ -73,14 +58,11 @@ export async function seedClub(db: Client, today: string) {
   for (const h of DEFAULT_HOURS) {
     stmts.push({ sql: "INSERT OR REPLACE INTO hours (weekday, open, close, closed) VALUES (?,?,?,?)", args: [h.weekday, h.open, h.close, 0] });
   }
-  ACTIVITIES.forEach(([key, label, mode, perSlot], i) =>
-    stmts.push({ sql: "INSERT INTO activities (key, label, mode, per_slot, sort) VALUES (?,?,?,?,?)", args: [key, label, mode, perSlot, i] }),
+  ACTIVITIES.forEach(([key, label, mode, perSlot, minutes], i) =>
+    stmts.push({ sql: "INSERT INTO activities (key, label, mode, per_slot, slot_minutes, sort) VALUES (?,?,?,?,?,?)", args: [key, label, mode, perSlot, minutes, i] }),
   );
-  STATIONS.forEach(([activity, name, cap], i) =>
-    stmts.push({ sql: "INSERT INTO stations (id, activity, name, capacity) VALUES (?,?,?,?)", args: [i + 1, activity, name, cap] }),
-  );
-  ITEMS.forEach(([name, cat, detail, price], i) =>
-    stmts.push({ sql: "INSERT INTO items (id, name, category, detail, price_cents) VALUES (?,?,?,?,?)", args: [i + 1, name, cat, detail, price] }),
+  STATIONS.forEach(([activity, name, cap, kind], i) =>
+    stmts.push({ sql: "INSERT INTO stations (id, activity, name, capacity, kind) VALUES (?,?,?,?,?)", args: [i + 1, activity, name, cap, kind] }),
   );
 
   INSTRUCTORS.forEach(([name, specialty, disciplines, hours], i) => {
@@ -167,14 +149,16 @@ export async function seedDemo(db: Client, now = clubNow()) {
   }
 
   const stations = (
-    await db.execute("SELECT s.id, a.mode, a.per_slot FROM stations s JOIN activities a ON a.key = s.activity WHERE s.active = 1 ORDER BY s.id")
-  ).rows.map((r) => ({ id: Number(r.id), mode: String(r.mode), perSlot: r.per_slot == null ? null : Number(r.per_slot) }));
+    await db.execute("SELECT s.id, s.activity, a.mode, a.per_slot FROM stations s JOIN activities a ON a.key = s.activity WHERE s.active = 1 ORDER BY s.id")
+  ).rows.map((r) => ({ id: Number(r.id), activity: String(r.activity), mode: String(r.mode), perSlot: r.per_slot == null ? null : Number(r.per_slot) }));
+  const laneCount = new Map<string, number>();
+  for (const st of stations) laneCount.set(st.activity, (laneCount.get(st.activity) ?? 0) + 1);
 
-  // Sam's own bookings: 5-Stand on the next Saturday, and the flat range last week.
+  // Sam's own bookings: 5-Stand on the next Saturday, and a handgun lane last week.
   const nextSat = nextWeekday(addDays(now.date, 1), 6);
   const samBookings = [
-    { station: 2, date: nextSat, time: "09:00", party: 3, status: "booked", shared: 0 }, // 5-Stand
-    { station: 5, date: addDays(now.date, -5), time: "10:00", party: 2, status: "checked_in", shared: 1 }, // flat range
+    { station: stationId("5-Stand field"), date: nextSat, time: "09:00", party: 3, status: "booked", shared: 0 },
+    { station: stationId("Handgun lane 2"), date: addDays(now.date, -5), time: "10:00", party: 2, status: "checked_in", shared: 0 },
   ];
   const taken = new Set(samBookings.map((b) => `${b.station}|${b.date}|${b.time}`));
   for (const b of samBookings) {
@@ -185,17 +169,18 @@ export async function seedDemo(db: Client, now = clubNow()) {
   }
 
   // Everyone else: 7 days of history plus the bookable window ahead.
-  // Fields get at most one party per slot and shared areas stay within their headcount.
-  // The walk-around clays course has no bookings: it gets check-ins and planned visits instead.
+  // Fields and lanes get at most one party per start time, and shared areas stay within their headcount.
+  // Areas with many lanes (flat range, clays starting stations) fill a bit less per lane.
   const perMemberDay = new Map<string, number>();
   for (let d = -7; d < cfg.bookingDays; d++) {
     const date = addDays(now.date, d);
     const fade = d <= 2 ? 1 : d <= 7 ? 0.75 : 0.4; // people book closer to the day
     for (const s of stations) {
       if (s.mode === "walkaround") continue;
-      for (const time of slotsFor(cfg, date)) {
+      const lanes = laneCount.get(s.activity) ?? 1;
+      for (const time of areaSlots(cfg, s.activity, date)) {
         if (taken.has(`${s.id}|${date}|${time}`)) continue;
-        const want = demand(date, time) * fade;
+        const want = demand(date, time) * fade * (lanes > 1 ? 0.7 : 1) * (time.endsWith(":15") || time.endsWith(":45") ? 0.8 : 1);
         const tries = s.mode === "slot" ? 1 : 3;
         let people = 0;
         for (let t = 0; t < tries; t++) {
@@ -222,27 +207,6 @@ export async function seedDemo(db: Client, now = clubNow()) {
       }
     }
   }
-
-  // Clays course: walk-in groups and checked-in visits in the past, planned visits ahead.
-  for (let d = -7; d < cfg.bookingDays; d++) {
-    const date = addDays(now.date, d);
-    for (const time of slotsFor(cfg, date)) {
-      const groups = Math.round(demand(date, time) * (d <= 2 ? 5 : d <= 7 ? 3 : 1.5) * (0.5 + rand()));
-      for (let g = 0; g < groups; g++) {
-        const past = date < now.date || (date === now.date && time <= now.time);
-        const party = 1 + Math.floor(rand() * 4);
-        const walkIn = past && rand() < 0.4;
-        stmts.push({
-          sql: "INSERT INTO visits (activity,user_id,date,time,party_size,kind,source) VALUES ('clays',?,?,?,?,?,?)",
-          args: [walkIn ? null : pick(memberIds), date, time, party, past ? "checked_in" : "expected", walkIn ? "desk" : "app"],
-        });
-      }
-    }
-  }
-  stmts.push({
-    sql: "INSERT INTO visits (activity,user_id,date,time,party_size,kind,source) VALUES ('clays',1,?,'10:00',2,'expected','app')",
-    args: [addDays(now.date, 2)],
-  });
 
   // Lessons: a few booked on the instructors' upcoming days, using the real booking rules
   // (so they can never double-book). Members must be saved first.
@@ -284,22 +248,6 @@ export async function seedDemo(db: Client, now = clubNow()) {
   const membersShoot = events.find((e) => e.title === "Members Shoot");
   if (membersShoot) stmts.push({ sql: "INSERT OR IGNORE INTO rsvps (event_id,user_id,status) VALUES (?,1,'going')", args: [Number(membersShoot.id)] });
 
-  // [member, item, qty, status, staff note, hours ago]
-  const reservations: [number, number, number, string, string | null, number][] = [
-    [1, 11, 1, "confirmed", "Set aside behind the counter, under your name.", 26],
-    [3, 3, 1, "pending", null, 5],
-    [12, 14, 1, "pending", null, 3],
-    [20, 1, 4, "pending", null, 1],
-    [27, 7, 1, "declined", "Sorry, size L is sold out until the next delivery.", 30],
-  ];
-  for (const [user, item, qty, status, note, ago] of reservations) {
-    const changed = `-${Math.max(0, ago - 2)} hours`;
-    stmts.push({
-      sql: `INSERT INTO reservations (user_id,item_id,quantity,status,staff_note,created_at,confirmed_at,updated_at)
-            VALUES (?,?,?,?,?,datetime('now', ?),CASE WHEN ? = 'confirmed' THEN datetime('now', ?) END,datetime('now', ?))`,
-      args: [user, item, qty, status, note, `-${ago} hours`, status, changed, changed],
-    });
-  }
   // "Let the shop know" requests: [member, area, type, note, status, hours ago]. Jordan (staff, id 2) handled the older ones.
   const requests: [number, string, string, string, string, number][] = [
     [1, "flat", "help", "Can someone unlock the flat range shed and bring out targets?", "in_progress", 1],

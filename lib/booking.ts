@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client";
-import { activityFor, slotsFor, type ActivityMode, type ClubConfig } from "./config";
+import { activityFor, areaSlots, type ActivityMode, type ClubConfig } from "./config";
 import { addDays, type ClubNow } from "./time";
 
 // Booking rules live here, separate from the screens, so they can be tested on their own.
@@ -13,7 +13,8 @@ import { addDays, type ClubNow } from "./time";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-export type Station = { id: number; activity: string; name: string; capacity: number; active?: number };
+/** A field, lane or starting station. `kind` is an optional type members choose by, e.g. "Handgun". */
+export type Station = { id: number; activity: string; name: string; capacity: number; kind?: string | null; active?: number };
 
 export type Crowd = "quiet" | "moderate" | "busy";
 
@@ -72,18 +73,38 @@ export function canMemberCancel(cfg: Pick<ClubConfig, "cancelCutoff">, date: str
 /** Bookable stations for an activity. Retired stations keep their history but can't be booked. */
 export async function stationsFor(db: Client, activity: string): Promise<Station[]> {
   const rs = await db.execute({
-    sql: "SELECT id,activity,name,capacity FROM stations WHERE activity = ? AND active = 1 ORDER BY id",
+    sql: "SELECT id,activity,name,capacity,kind FROM stations WHERE activity = ? AND active = 1 ORDER BY id",
     args: [activity],
   });
   return rs.rows as unknown as Station[];
 }
 
-/** Every slot for one activity on one day, with what's still bookable. Empty when closed. */
-export async function availability(db: Client, cfg: Rules, activity: string, date: string, userId: number, now: ClubNow): Promise<SlotView[]> {
-  const slots = slotsFor(cfg, date);
+/**
+ * The lane types members choose between for an area, e.g. ["Handgun", "Long gun"] on the flat range.
+ * Empty when the area's lanes are all alike, so no question is asked.
+ */
+export async function laneKinds(db: Client, activity: string): Promise<string[]> {
+  const kinds = [...new Set((await stationsFor(db, activity)).map((s) => s.kind?.trim()).filter((k): k is string => !!k))];
+  return kinds.length > 1 ? kinds : [];
+}
+
+/**
+ * Every start time for one area on one day, with what's still bookable. Empty when closed.
+ * `kind` narrows it to one lane type (e.g. only the handgun lanes).
+ */
+export async function availability(
+  db: Client,
+  cfg: Rules,
+  activity: string,
+  date: string,
+  userId: number,
+  now: ClubNow,
+  kind?: string | null,
+): Promise<SlotView[]> {
+  const slots = areaSlots(cfg, activity, date);
   const act = activityFor(cfg, activity);
   if (!slots.length || !act || !act.active || act.mode === "walkaround") return [];
-  const stations = await stationsFor(db, activity);
+  const stations = (await stationsFor(db, activity)).filter((s) => !kind || s.kind === kind);
   const taken = await db.execute({
     sql: `SELECT b.station_id, b.start_time, b.party_size FROM bookings b JOIN stations s ON s.id = b.station_id
           WHERE s.activity = ? AND b.date = ? AND b.${LIVE}`,
@@ -128,18 +149,20 @@ export type NewBooking = {
 export async function createBooking(db: Client, cfg: Rules, b: NewBooking, now: ClubNow): Promise<Result<{ id: number }>> {
   if (!bookableDates(cfg, now).includes(b.date))
     return { ok: false, error: `Bookings open ${cfg.bookingDays} days ahead. Pick a date from today onward.` };
-  const slots = slotsFor(cfg, b.date);
-  if (!slots.length) return { ok: false, error: "The club is closed that day." };
-  if (!slots.includes(b.time)) return { ok: false, error: "That isn't one of the club's time slots that day." };
-  if (isPast(b.date, b.time, now)) return { ok: false, error: "That time has already started. Pick a later slot." };
 
   const station = (await db.execute({ sql: "SELECT id,activity,name,capacity,active FROM stations WHERE id = ?", args: [b.stationId] }))
     .rows[0] as unknown as Station | undefined;
   const act = station && activityFor(cfg, station.activity);
   if (!station || !Number(station.active) || !act || !act.active) return { ok: false, error: "That station isn't available for booking." };
+
+  const slots = areaSlots(cfg, act.key, b.date);
+  if (!slots.length) return { ok: false, error: "The club is closed that day." };
+  if (!slots.includes(b.time))
+    return { ok: false, error: `${act.label} starts every ${act.slotMinutes} minutes. Pick one of the times shown.` };
+  if (isPast(b.date, b.time, now)) return { ok: false, error: "That time has already started. Pick a later time." };
   const mode: ActivityMode = act.mode;
   if (mode === "walkaround")
-    return { ok: false, error: `${act.label} is walk-around: no booking needed. Use "Planning to come?" so others know how busy it will be.` };
+    return { ok: false, error: `${act.label} is walk-in: no booking needed. Just check in at the front desk.` };
   const limit = mode === "shared" ? (act.perSlot ?? 1) : null;
 
   const maxParty = limit == null ? station.capacity : Math.min(station.capacity, limit);
@@ -194,9 +217,55 @@ export async function createBooking(db: Client, cfg: Rules, b: NewBooking, now: 
     });
     return { ok: true, id: Number(rs.lastInsertRowid) };
   } catch (e) {
-    if (String(e).includes("UNIQUE")) return { ok: false, error: `Sorry, someone just booked ${station.name} at that time. Pick another station or slot.` };
+    if (String(e).includes("UNIQUE")) return { ok: false, error: `${TAKEN}${station.name} at that time. Pick another time.` };
     throw e;
   }
+}
+
+const TAKEN = "Sorry, someone just booked ";
+
+/**
+ * What members use: pick the area, time and party size (and lane type, if the area has them), and
+ * the app gives them a free lane. It tries each free lane in turn, so if two members race for the
+ * last lane, the database's unique rule lets one win and the other is told the time is full.
+ */
+export async function bookFreeLane(
+  db: Client,
+  cfg: Rules,
+  b: { userId: number; activity: string; kind?: string | null; date: string; time: string; partySize: number; source?: "app" | "phone" },
+  now: ClubNow,
+): Promise<Result<{ id: number; stationName: string }>> {
+  const act = activityFor(cfg, b.activity);
+  if (!act || !act.active) return { ok: false, error: "That area isn't open for booking." };
+  if (act.mode === "walkaround") return { ok: false, error: `${act.label} is walk-in: no booking needed.` };
+  const kinds = await laneKinds(db, b.activity);
+  if (kinds.length && !kinds.includes(b.kind ?? "")) return { ok: false, error: `Pick ${kinds.join(" or ").toLowerCase()} first.` };
+
+  const lanes = (await stationsFor(db, b.activity)).filter((s) => !kinds.length || s.kind === b.kind);
+  if (!lanes.length) return { ok: false, error: `${act.label} has no lanes set up yet.` };
+  const fits = lanes.filter((s) => s.capacity >= b.partySize);
+  if (!fits.length) {
+    const most = Math.max(...lanes.map((s) => s.capacity));
+    return { ok: false, error: `Up to ${most} ${most === 1 ? "person" : "people"} per booking here. For a bigger group, call the front desk.` };
+  }
+  const taken = new Set(
+    (await db.execute({
+      sql: `SELECT station_id FROM bookings WHERE date = ? AND start_time = ? AND shared = 0 AND ${LIVE}`,
+      args: [b.date, b.time],
+    })).rows.map((r) => Number(r.station_id)),
+  );
+  // Shared areas have one space that everyone books into; fields and lanes are one party each.
+  const candidates = act.mode === "shared" ? fits : fits.filter((s) => !taken.has(s.id));
+  if (!candidates.length) {
+    return { ok: false, error: `${kinds.length ? `${b.kind} lanes are` : `${act.label} is`} full at that time. Pick another time.` };
+  }
+  let last: Result<{ id: number }> = { ok: false, error: "" };
+  for (const lane of candidates) {
+    last = await createBooking(db, cfg, { userId: b.userId, stationId: lane.id, date: b.date, time: b.time, partySize: b.partySize, source: b.source }, now);
+    if (last.ok) return { ok: true, id: last.id, stationName: lane.name };
+    if (!last.error.startsWith(TAKEN)) return last; // a real rule (daily limit, etc.), not a race
+  }
+  return { ok: false, error: `${kinds.length ? `${b.kind} lanes are` : `${act.label} is`} now full at that time. Pick another time.` };
 }
 
 export async function getBooking(db: Client, id: number): Promise<BookingRow | null> {

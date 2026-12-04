@@ -79,13 +79,11 @@ export async function saveHours(db: Client, hours: Hours[]): Promise<Result> {
 
 export async function savePolicies(
   db: Client,
-  p: { bookingDays: number; maxPerDay: number; cancelCutoff: string; reservationExpiryDays: number; roundMinutes: number; lessonMinutes: number; timezone: string },
+  p: { bookingDays: number; maxPerDay: number; cancelCutoff: string; roundMinutes: number; lessonMinutes: number; timezone: string },
 ): Promise<Result> {
   if (!Number.isInteger(p.bookingDays) || p.bookingDays < 1 || p.bookingDays > 60) return { ok: false, error: "Booking window must be 1 to 60 days." };
   if (!Number.isInteger(p.maxPerDay) || p.maxPerDay < 1 || p.maxPerDay > 10) return { ok: false, error: "Bookings per day must be 1 to 10." };
-  if (!TIME.test(p.cancelCutoff)) return { ok: false, error: "Enter a cancellation cut-off time." };
-  if (!Number.isInteger(p.reservationExpiryDays) || p.reservationExpiryDays < 1 || p.reservationExpiryDays > 30)
-    return { ok: false, error: "Reservation expiry must be 1 to 30 days." };
+  if (!TIME.test(p.cancelCutoff)) return { ok: false, error: "Enter the time members can cancel until." };
   if (!Number.isInteger(p.roundMinutes) || p.roundMinutes < 30 || p.roundMinutes > 360 || p.roundMinutes % SLOT_MINUTES)
     return { ok: false, error: "Round length must be 30 to 360 minutes, in half hours." };
   if (![30, 45, 60, 90, 120].includes(p.lessonMinutes)) return { ok: false, error: "Pick a lesson length." };
@@ -98,7 +96,7 @@ export async function savePolicies(
   return { ok: true };
 }
 
-export type ActivityInput = { key?: string; label: string; mode: string; perSlot: number | null; active: boolean };
+export type ActivityInput = { key?: string; label: string; mode: string; perSlot: number | null; slotMinutes?: number; active: boolean };
 
 export async function saveActivity(db: Client, a: ActivityInput): Promise<Result<{ key: string }>> {
   const label = a.label.trim();
@@ -107,13 +105,15 @@ export async function saveActivity(db: Client, a: ActivityInput): Promise<Result
   let perSlot: number | null = null;
   if (a.mode !== "slot") {
     if (!Number.isInteger(a.perSlot) || (a.perSlot ?? 0) < 1 || (a.perSlot ?? 0) > 500)
-      return { ok: false, error: a.mode === "shared" ? "Set the most people per slot (1 to 500)." : "Set when the course starts to feel busy (number of people)." };
+      return { ok: false, error: a.mode === "shared" ? "Set the most people at one time (1 to 500)." : "Set when the course starts to feel busy (number of people)." };
     perSlot = a.perSlot;
   }
+  const slotMinutes = a.slotMinutes ?? 30;
+  if (![15, 30].includes(slotMinutes)) return { ok: false, error: "Start times can be every 15 or every 30 minutes." };
   if (a.key) {
     const rs = await db.execute({
-      sql: "UPDATE activities SET label = ?, mode = ?, per_slot = ?, active = ? WHERE key = ?",
-      args: [label, a.mode, perSlot, a.active ? 1 : 0, a.key],
+      sql: "UPDATE activities SET label = ?, mode = ?, per_slot = ?, slot_minutes = ?, active = ? WHERE key = ?",
+      args: [label, a.mode, perSlot, slotMinutes, a.active ? 1 : 0, a.key],
     });
     if (!rs.rowsAffected) return { ok: false, error: "Area not found." };
     // Shared areas use one space everyone books; make sure it exists.
@@ -124,7 +124,7 @@ export async function saveActivity(db: Client, a: ActivityInput): Promise<Result
   let key = base;
   for (let i = 2; (await db.execute({ sql: "SELECT 1 FROM activities WHERE key = ?", args: [key] })).rows.length; i++) key = `${base}${i}`;
   const sort = Number((await db.execute("SELECT coalesce(max(sort), 0) + 1 AS n FROM activities")).rows[0].n);
-  await db.execute({ sql: "INSERT INTO activities (key, label, mode, per_slot, sort) VALUES (?,?,?,?,?)", args: [key, label, a.mode, perSlot, sort] });
+  await db.execute({ sql: "INSERT INTO activities (key, label, mode, per_slot, slot_minutes, sort) VALUES (?,?,?,?,?,?)", args: [key, label, a.mode, perSlot, slotMinutes, sort] });
   if (a.mode !== "slot") await ensureArea(db, key, label);
   return { ok: true, key };
 }
@@ -134,15 +134,17 @@ async function ensureArea(db: Client, key: string, label: string) {
   if (!has.rows.length) await db.execute({ sql: "INSERT INTO stations (activity, name, capacity) VALUES (?,?,5)", args: [key, label] });
 }
 
-export async function saveStation(db: Client, s: { id?: number; activity: string; name: string; capacity: number; active: boolean }): Promise<Result> {
+export async function saveStation(db: Client, s: { id?: number; activity: string; name: string; capacity: number; kind?: string; active: boolean }): Promise<Result> {
   const name = s.name.trim();
+  const kind = s.kind?.trim() || null; // e.g. "Handgun"; lanes of the same type are interchangeable
+  if (kind && kind.length > 30) return { ok: false, error: "Keep the lane type short, e.g. Handgun." };
   if (name.length < 2 || name.length > 60) return { ok: false, error: "Give the field a name." };
-  if (!Number.isInteger(s.capacity) || s.capacity < 1 || s.capacity > 20) return { ok: false, error: "Party size must be 1 to 20." };
+  if (!Number.isInteger(s.capacity) || s.capacity < 1 || s.capacity > 20) return { ok: false, error: "Largest group must be 1 to 20 people." };
   if (s.id) {
-    await db.execute({ sql: "UPDATE stations SET name = ?, capacity = ?, active = ? WHERE id = ?", args: [name, s.capacity, s.active ? 1 : 0, s.id] });
+    await db.execute({ sql: "UPDATE stations SET name = ?, capacity = ?, kind = ?, active = ? WHERE id = ?", args: [name, s.capacity, kind, s.active ? 1 : 0, s.id] });
   } else {
     if (!(await db.execute({ sql: "SELECT 1 FROM activities WHERE key = ?", args: [s.activity] })).rows.length) return { ok: false, error: "Area not found." };
-    await db.execute({ sql: "INSERT INTO stations (activity, name, capacity) VALUES (?,?,?)", args: [s.activity, name, s.capacity] });
+    await db.execute({ sql: "INSERT INTO stations (activity, name, capacity, kind) VALUES (?,?,?,?)", args: [s.activity, name, s.capacity, kind] });
   }
   return { ok: true };
 }

@@ -107,6 +107,7 @@ describe("staff handling a request", () => {
     expect((await requestQueue(db, { activity: "trap" })).map((r) => r.note)).toEqual(["third", "first"]);
     expect((await requestQueue(db, { status: "open" })).map((r) => r.note)).toEqual(["second", "first"]);
     expect((await requestQueue(db, { status: "in_progress", activity: "flat" }))).toHaveLength(0);
+    expect((await requestQueue(db, { toDo: true })).map((r) => r.note)).toEqual(["third", "second", "first"]);
     const counts = await requestCounts(db);
     expect(counts.byStatus).toEqual({ open: 2, in_progress: 1, done: 0 });
     expect(counts.byArea).toEqual({ trap: 2, flat: 1 });
@@ -128,7 +129,7 @@ describe("the permanent log", () => {
 });
 
 describe("migration and settings", () => {
-  it("upgrades a version-1 database without touching its data", async () => {
+  it("upgrades a version-1 database, keeping its data and removing the pro shop tables", async () => {
     const { createClient } = await import("@libsql/client");
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -143,6 +144,9 @@ describe("migration and settings", () => {
       expect(await schemaVersion(old)).toBe(MIGRATIONS.length);
       expect((await old.execute("SELECT name FROM users WHERE id = 7")).rows[0].name).toBe("Existing");
       await old.execute("INSERT INTO shop_requests (user_id, activity, type, note) VALUES (7, 'trap', 'other', 'works')");
+      // Version 3 removes the pro shop's tables (deferred to a later phase).
+      const shopTables = await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('items','reservations')");
+      expect(shopTables.rows).toHaveLength(0);
     } finally {
       old.close();
       rmSync(dir, { recursive: true, force: true });

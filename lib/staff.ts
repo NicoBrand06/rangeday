@@ -26,7 +26,7 @@ export async function members(db: Client) {
 /**
  * Check-in and no-show tracking: this is what finally lets the club measure no-shows.
  * - Check in: only on the day of the booking (members can arrive a bit early).
- * - No-show: only once the slot has started.
+ * - No-show: only once the booking time has started.
  * - Undo: puts a checked-in or no-show booking back to "booked", for mis-taps.
  */
 export async function setAttendance(db: Client, id: number, to: "checked_in" | "no_show" | "booked", now: ClubNow): Promise<Result> {

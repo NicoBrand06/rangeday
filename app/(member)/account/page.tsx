@@ -6,11 +6,9 @@ import { activityLabel } from "@/lib/config";
 import { memberBookings } from "@/lib/booking";
 import { upcomingEvents } from "@/lib/events";
 import { memberLessons } from "@/lib/lessons";
-import { expiresAt, reservationsFor } from "@/lib/shop";
 import { memberVisits } from "@/lib/visits";
-import { prettyDate, prettyInstant, prettyTime } from "@/lib/time";
+import { prettyDate, prettyTime } from "@/lib/time";
 import EventCard from "@/components/EventCard";
-import ReservationCard from "@/components/ReservationCard";
 import SubmitButton from "@/components/SubmitButton";
 import { cancelVisitAction } from "../book/actions";
 
@@ -22,17 +20,16 @@ const PAST_LABEL: Record<string, [string, string]> = {
   done: ["Done", "green"],
 };
 
-type Search = { withdrawn?: string; error?: string; visitCancelled?: string };
+type Search = { error?: string; visitCancelled?: string };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const user = await requireUser();
   const { db, cfg, now } = await getCtx();
-  const [{ upcoming, past }, lessons, visits, reservations, events] = await Promise.all([
+  const [{ upcoming, past }, lessons, visits, events] = await Promise.all([
     memberBookings(db, user.id, now),
     memberLessons(db, user.id, now),
     memberVisits(db, user.id, now),
-    reservationsFor(db, cfg, user.id),
     upcomingEvents(db, user.id, now),
   ]);
   const myEvents = events.filter((e) => e.mine);
@@ -72,7 +69,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <div key={v.id} className="card card-row">
             <div className="grow">
               <h3>{activityLabel(cfg, v.activity)} · {prettyDate(v.date)} ~{prettyTime(v.time)}</h3>
-              <p>{v.party_size === 1 ? "Just you" : `${v.party_size} people`} · walk-around, check in at the desk</p>
+              <p>{v.party_size === 1 ? "Just you" : `${v.party_size} people`} · no booking needed, just check in at the desk</p>
             </div>
             <form action={cancelVisitAction}>
               <input type="hidden" name="id" value={v.id} />
@@ -83,16 +80,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         ))}
 
         <div className="lbl">My events</div>
-        {myEvents.length === 0 && <p className="muted">No RSVPs yet. <Link href="/events" style={{ textDecoration: "underline" }}>See what&apos;s on</Link></p>}
-        {myEvents.map((e) => <EventCard key={e.id} e={e} />)}
-
-        <div className="lbl" id="reservations">Pro shop reservations</div>
-        {sp.withdrawn && <p className="note ok" role="status">Reservation cancelled.</p>}
-        {reservations.length === 0 && <p className="muted">Nothing reserved. <Link href="/shop" style={{ textDecoration: "underline" }}>Browse the pro shop</Link></p>}
-        {reservations.slice(0, 6).map((r) => {
-          const exp = expiresAt(r, cfg);
-          return <ReservationCard key={r.id} r={r} back="/account" expires={exp ? prettyInstant(exp, cfg.timezone) : null} />;
-        })}
+        {myEvents.length === 0 && <p className="muted">You haven&apos;t signed up for any events yet. <Link href="/events" style={{ textDecoration: "underline" }}>See what&apos;s on</Link></p>}
+        {myEvents.map((e) => <EventCard key={e.id} e={e} now={now} />)}
 
         <div className="lbl">Past and cancelled</div>
         {history.length === 0 && <p className="muted">No history yet.</p>}

@@ -21,5 +21,11 @@ export async function rsvpAction(formData: FormData) {
     q = r.ok ? "left=1" : `error=${encodeURIComponent(r.error)}`;
   }
   revalidatePath("/", "layout");
+  // From a list: go back to it (only our own /events pages), with the event's id so it can say which one.
+  const back = String(formData.get("back") ?? "");
+  if (going && (back === "/events" || back === "/events?more=1")) {
+    const sep = back.includes("?") ? "&" : "?";
+    redirect(`${back}${sep}${q.startsWith("error") ? q : `${q.split("=")[0]}=${id}`}`);
+  }
   redirect(`/events/${id}?${q}`);
 }

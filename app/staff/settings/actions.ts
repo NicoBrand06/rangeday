@@ -4,7 +4,6 @@ import { back } from "@/lib/back";
 import { getCtx } from "@/lib/context";
 import { demoMode } from "@/lib/db";
 import { futureBookingsOn, logoFromFile, saveActivity, saveBranding, saveHours, savePolicies, saveStation } from "@/lib/admin";
-import { saveItem, setItemActive } from "@/lib/shop";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 const go: (tab: string, p: Record<string, string>) => never = (tab, p) => back("/staff/settings", { tab, ...p });
@@ -45,7 +44,6 @@ export async function policiesAction(formData: FormData) {
     bookingDays: n("bookingDays"),
     maxPerDay: n("maxPerDay"),
     cancelCutoff: s(formData, "cancelCutoff"),
-    reservationExpiryDays: n("reservationExpiryDays"),
     roundMinutes: n("roundMinutes"),
     lessonMinutes: n("lessonMinutes"),
     timezone: s(formData, "timezone"),
@@ -61,6 +59,7 @@ export async function activityAction(formData: FormData) {
     label: s(formData, "label"),
     mode: s(formData, "mode"),
     perSlot: per ? Number(per) : null,
+    slotMinutes: Number(formData.get("slotMinutes")) || 30,
     active: formData.get("active") !== "0",
   });
   go("areas", r.ok ? { msg: "Area saved." } : { error: r.error });
@@ -71,25 +70,11 @@ export async function stationAction(formData: FormData) {
   const { db, now } = await getCtx();
   const id = Number(formData.get("id")) || undefined;
   const active = formData.get("active") !== "0";
-  const r = await saveStation(db, { id, activity: s(formData, "activity"), name: s(formData, "name"), capacity: Number(formData.get("capacity")), active });
+  const r = await saveStation(db, { id, activity: s(formData, "activity"), name: s(formData, "name"), capacity: Number(formData.get("capacity")), kind: s(formData, "kind"), active });
   if (!r.ok) go("areas", { error: r.error });
   if (id && !active) {
     const n = await futureBookingsOn(db, id, now.date);
     if (n) go("areas", { warn: `Field retired. It still has ${n} upcoming booking${n === 1 ? "" : "s"}, which stay in place. Check the Today page if you need to move them.` });
   }
   go("areas", { msg: id ? "Field saved." : "Field added." });
-}
-
-export async function itemAction(formData: FormData) {
-  await requireStaff();
-  const id = Number(formData.get("id")) || null;
-  const r = await saveItem((await getCtx()).db, id, { name: s(formData, "name"), category: s(formData, "category"), detail: s(formData, "detail"), price: s(formData, "price") });
-  go("shop", r.ok ? { msg: id ? "Item saved." : "Item added to the pro shop." } : { error: r.error });
-}
-
-export async function itemActiveAction(formData: FormData) {
-  await requireStaff();
-  const active = formData.get("active") === "1";
-  await setItemActive((await getCtx()).db, Number(formData.get("id")), active);
-  go("shop", { msg: active ? "Item is visible again." : "Item hidden from members. Past reservations keep their history." });
 }

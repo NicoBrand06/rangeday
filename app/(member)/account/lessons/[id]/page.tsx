@@ -50,7 +50,7 @@ export default async function LessonDetail({ params, searchParams }: { params: P
               <p className="muted" style={{ marginTop: 8 }}>Free cancellation until {prettyTime(cfg.cancelCutoff)} {prettyDate(cancelDeadline(cfg, l.date).date)}.</p>
             </form>
           ) : (
-            <p className="note warn">The cancellation cut-off has passed. To change or cancel, call the front desk.</p>
+            <p className="note warn">It&apos;s too late to cancel in the app. To cancel, call the front desk.</p>
           ))}
         <Link href="/book/lesson" className="btn sec">Book another lesson</Link>
       </div>

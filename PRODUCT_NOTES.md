@@ -288,6 +288,89 @@ It was already a real hosted database with persistence across users and devices.
 
 **Tradeoff.** Members get no direct answer, only a status. If "I asked and nobody told me why" turns up in feedback, the first thing to add is a short closing note, visible to the member, when staff mark a request Done. That still doesn't make it a chat.
 
+## 27. Simplified for older members (2026-11-25)
+
+**Goal.** Many members are older. Aim for fewer choices on each screen, bigger text and plain words, without losing any rules.
+
+**Removed**
+- **Pro shop (reserve for pickup).** The member tab, the staff Reservations tab and the card on Today are gone. So are its code, its settings tab and the "pickup expiry" policy. Migration 3 drops its tables; the public demo only ever held synthetic reservations. It's deferred to a later phase, with POS integration. Note 24 (pickup expiry) describes the removed feature.
+- **Bar charts.** They're gone from Home, the area pages and the staff desk. So is the separate "How busy" page.
+- **"Booked in app %" and "Peak busy %" on the desk.** Both are still recorded, just not on the daily view.
+- **Jargon** such as "repeats", "Social", "RSVP" and "Slot-booked" on member screens.
+
+**Changed**
+- **Home:** one list of areas, each with a status word and one big button: **Book**, or **Walk in** for the clays course. Before, each area appeared twice.
+- **Busyness is one sentence:** "Right now: Quiet. Best time left today: 4 pm." The badge colour always matches the word (green Quiet, amber Moderate, red Busy), and the word is always shown. "Best time" means the quietest hour still ahead; ties go to the earliest.
+- **Book screen:** the area name is the title, with a small **Change** link that goes to the area list. The Book tab opens on that list. Only open times are shown, as filled buttons, with no legend. Shared areas still say "3 places left" on each time. When nothing's open: "No open times today. Try tomorrow.", with a button to the next day.
+- **Events:** the list shows the next 4 weeks, with **Show more** for the rest. Each event has its own **Sign up** or **Join waitlist** button, and the member stays on the list afterwards.
+- **Readability:** 18px base text, every tap target at least 48px, darker secondary text, no information shown by colour alone, and the bottom bar labels are always visible.
+- **Staff Today:** one **Check in** button per row. No-show, undo and cancel sit under a small **More** menu. There are three counts (Bookings, Checked in, No-shows) and no busy chart.
+- **Staff Events:** each repeating event is one row ("Sunset Clays, every Thursday. Next: Thu 26 Nov · 24/24 full") that opens to show its dates.
+- **Staff Requests:** a single **Open / Done** switch, newest first, with the area as a column.
+
+**Choices made while building**
+- **No-shows are marked by hand from the More menu, not automatically after 15 minutes.** Members often turn up late, and a wrong automatic no-show would be worse than an unmarked one. Today already flags "started, not checked in".
+- **Shared areas get "Book", not a third button label.** The request named "Book" and "Walk in" only.
+- **Full times are hidden too, not just past ones.** The request said to show only open times. If the member already has a booking that day, a note at the top says so.
+
+## 28. Matching the ranch's real setup (2026-11-25)
+
+**Decision.** Areas now have real lanes and fields, and the app assigns them. Members still choose only the **area, time and party size**. The lane appears on their confirmation and on the staff Desk.
+- **Flat range:** 6 handgun + 4 long gun lanes, up to 4 people per lane. One question first, "Handgun or long gun?", as two big buttons.
+- **Sporting clays:** 5 starting stations, with start times every 15 minutes. Each start time at a station is one group's.
+- **High Tower:** added as a single field.
+- **5-Stand, Trap, Skeet:** unchanged, one field each, every 30 minutes.
+- **Fishing pond, Archery range:** unchanged, shared.
+
+**How.** Migration 4 adds a start-time interval per area (15 or 30 minutes) and an optional lane type per lane. Staff edit both in Settings → Areas & fields. A question is asked only when an area's lanes have more than one type. The app tries each free lane in turn, and the database's unique rule means two members racing for the last lane can't both get it (tested with 8 members racing for 6 handgun lanes).
+
+**Lessons.** Only instructors with open times are shown. On a day with none: "No openings today."
+
+**Choices made while building**
+- **Sporting clays is now booked by start time, not walk-around.** "Start times every 15 minutes" at 5 starting stations means each start can fill up, so it works like a tee time. It shows a **Book** button now, not "Walk in", and the desk's walk-in check-in panel no longer appears. Walk-around is still a setting any club can use for an area.
+- **Lane size.** Lanes take up to 4 people. A bigger group is asked to call the front desk rather than being split across lanes automatically.
+- **Picking the lane.** The app takes the first free lane in order. Staff booking by phone still pick the exact lane.
+- **Made-up names only.** Lanes are "Handgun lane 1–6", "Long gun lane 1–4" and "Starting station 1–5".
+
+## 29. Full times shown again, and a visual busy meter (2026-11-25)
+
+- **Full times are back, greyed out.** They have a light grey background, grey text and "Full" under the time, and they can't be tapped. Open times stay solid green buttons, and times already past today stay hidden. Seeing full times tells members the area is popular, which hiding them didn't. If everything left is full, a line says so, with a "Try tomorrow" button. A member's own booking shows as "Your booking".
+- **The busy meter is visual again, without the old problems.**
+  - **Home:** a capacity bar for right now, with one word next to it.
+  - **Area page:** a "Popular times" chart for today, one bar per hour, with the current hour outlined, "Now" above it and the word underneath.
+  - **Colours:** green, amber and red, the same tones as the word badges, so colour and word can't disagree. That was the problem with the old chart's legend.
+  - **Less text:** the "Best time / Busiest" line is gone.
+- **Choices made while building:**
+  - The chart always shows **today**, even when a later day is picked below it, because the request asked for today only.
+  - Past hours are faded, not hidden, so the shape of the day still reads.
+  - On long days (more than 10 open hours), every other hour is labelled, and the current hour always is.
+
+## 30. Booking page polish (2026-11-25)
+
+- **Header:** the small "Change" link is now a clear **Book something else** button, and "Start times every 30 minutes" is gone.
+- **Order:** area name → **Pick a day** → **How busy** (for that day) → **Times**. The chart now follows the day picker ("How busy · Sat 28 Nov", or "How busy today"). That replaces entry 29's "always today", since members plan for the day they pick.
+- **Chart:**
+  - Full-strength green, amber and red, with no faded hours.
+  - Every hour has a visible bar.
+  - The word sits under the tallest bar ("Busy at 12 pm"), and tapping a bar shows its word.
+  - "Now" and "Open now / Closed now" appear only for today, and both come from the same hours as the bars, so they can't disagree.
+- **Times:** each open time shows that hour's word ("8:00 am · Quiet"), so members can pick a quiet time without reading the chart. Full times stay grey with "Full".
+- **Confirming:** tapping a time opens one screen with area, day, time and how many people, plus a big **Confirm booking** button. Next comes **You're booked**, with **Add to calendar**: a standard calendar file with the right time zone, and a sporting clays start lasting one round.
+- **Plain words everywhere:**
+  - "Change", "slot", "RSVP", "cut-off", "walk-around" and "party" are replaced on member and staff pages.
+  - The booking types are now named "One group per field or lane", "Shared by several groups" and "Walk-in (no booking)".
+  - "Change password" stays, because it's plain English.
+- **Not done:** lessons don't have the separate confirmation screen or Add to calendar yet. They still confirm on the same page.
+
+## 31. Booking page, simpler still (2026-11-25)
+
+- **The chart is gone from the booking page,** along with its floating labels and the "Busy at 12 pm" pill. Busyness now rides on the time buttons themselves. Each open time is a white button with a dark border, the time, and a coloured dot plus word (green Quiet, amber Moderate, red Busy). One line above the times says "Quiet times are marked green." That replaces entry 30's chart: members were choosing a time anyway, so the information sits where the choice is.
+- **Selected state:** a tapped time fills dark navy straight away, while the confirmation screen loads. Coming back with "Pick a different time" keeps it navy.
+- **Full times** stay grey with "Full" and can't be tapped. Past times stay hidden.
+- **Day picker:** the selected day is dark navy and is always scrolled into view, even when the page is opened on a date two weeks out. Today is labelled "Today". The chosen date is the heading above the times, e.g. "Friday, 4 December".
+- **No open times:** "Fully booked. Try another day.", plus a button for the next day that has openings. The app checks the following days to find it. A closed day says "Closed this day. Try another day."
+- **Kept:** the capacity bar on Home, which wasn't part of this request.
+
 ---
 
 ## Quick answers for interviews

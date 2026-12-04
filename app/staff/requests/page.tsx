@@ -3,75 +3,46 @@ import { getCtx } from "@/lib/context";
 import { requireStaff } from "@/lib/auth";
 import { activityLabel } from "@/lib/config";
 import SubmitButton from "@/components/SubmitButton";
-import { REQUEST_STATUS, REQUEST_TYPES, isRequestStatus, requestCounts, requestQueue, requestTime, type RequestStatus } from "@/lib/requests";
+import { REQUEST_STATUS, REQUEST_TYPES, requestCounts, requestQueue, requestTime } from "@/lib/requests";
 import { requestStatusAction } from "../actions";
 
-type Search = { status?: string; area?: string; msg?: string; error?: string };
+type Search = { show?: string; msg?: string; error?: string };
 
 export default async function StaffRequests({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   await requireStaff();
   const { db, cfg } = await getCtx();
-  // Default view: everything that still needs doing. "all" shows the full log.
-  const status: RequestStatus | "all" | "todo" = sp.status === "all" ? "all" : sp.status && isRequestStatus(sp.status) ? sp.status : "todo";
-  const area = cfg.activities.some((a) => a.key === sp.area) ? sp.area : undefined;
-  const [rows, counts] = await Promise.all([
-    requestQueue(db, { status: status === "all" || status === "todo" ? undefined : status, activity: area }),
-    requestCounts(db),
-  ]);
-  const visible = status === "todo" ? rows.filter((r) => r.status !== "done") : rows;
-  const href = (p: { status?: string; area?: string }) => {
-    const q = new URLSearchParams();
-    const s = p.status ?? status;
-    const a = "area" in p ? p.area : area;
-    if (s !== "todo") q.set("status", s);
-    if (a) q.set("area", a);
-    const str = q.toString();
-    return `/staff/requests${str ? `?${str}` : ""}`;
-  };
-  const statusChips: [string, string][] = [
-    ["todo", `To do (${counts.byStatus.open + counts.byStatus.in_progress})`],
-    ["open", `Open (${counts.byStatus.open})`],
-    ["in_progress", `In progress (${counts.byStatus.in_progress})`],
-    ["done", `Done (${counts.byStatus.done})`],
-    ["all", "All"],
-  ];
-  const back = href({});
+  // One simple toggle: "Open" is everything still to do (open or in progress); "Done" is the log.
+  const showDone = sp.show === "done";
+  const [rows, counts] = await Promise.all([requestQueue(db, showDone ? { status: "done" } : { toDo: true }), requestCounts(db)]);
+  const toDo = counts.byStatus.open + counts.byStatus.in_progress;
+  const back = showDone ? "/staff/requests?show=done" : "/staff/requests";
 
   return (
     <>
       {sp.msg && <p className="note ok" role="status" style={{ marginBottom: 12 }}>{sp.msg}</p>}
       {sp.error && <p className="note error" role="alert" style={{ marginBottom: 12 }}>{sp.error}</p>}
       <section className="panel">
-        <h2>Member requests · {counts.byStatus.open} open</h2>
+        <h2>Member requests</h2>
         <p className="muted" style={{ marginBottom: 10 }}>
           One-way, non-urgent requests from members (&ldquo;out of clays&rdquo;, &ldquo;unlock the shed&rdquo;). There are no replies: members see the status change. If you need to talk to them, find them or call. Every request is kept as a permanent log.
         </p>
-        <nav className="chips" aria-label="Filter by status" style={{ marginBottom: 8 }}>
-          {statusChips.map(([k, label]) => (
-            <Link key={k} href={href({ status: k })} className={`chip ${status === k ? "on" : ""}`} aria-current={status === k ? "page" : undefined}>{label}</Link>
-          ))}
-        </nav>
-        <nav className="chips" aria-label="Filter by area" style={{ marginBottom: 12 }}>
-          <Link href={href({ area: undefined })} className={`chip ${!area ? "on" : ""}`} aria-current={!area ? "page" : undefined}>All areas</Link>
-          {cfg.activities.filter((a) => a.active || counts.byArea[a.key]).map((a) => (
-            <Link key={a.key} href={href({ area: a.key })} className={`chip ${area === a.key ? "on" : ""}`} aria-current={area === a.key ? "page" : undefined}>
-              {a.label}{counts.byArea[a.key] ? ` (${counts.byArea[a.key]})` : ""}
-            </Link>
-          ))}
+        <nav className="toggle" aria-label="Show">
+          <Link href="/staff/requests" className={!showDone ? "on" : ""} aria-current={!showDone ? "page" : undefined}>Open ({toDo})</Link>
+          <Link href="/staff/requests?show=done" className={showDone ? "on" : ""} aria-current={showDone ? "page" : undefined}>Done ({counts.byStatus.done})</Link>
         </nav>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Sent</th><th>Member</th><th>Area · type</th><th>Note</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Sent</th><th>Area</th><th>Member</th><th>Note</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {visible.length === 0 && <tr><td colSpan={6} className="empty">{status === "todo" ? "Nothing to do. Nice." : "No requests match."}</td></tr>}
-              {visible.map((r) => {
+              {rows.length === 0 && <tr><td colSpan={6} className="empty">{showDone ? "Nothing done yet." : "Nothing to do. Nice."}</td></tr>}
+              {rows.map((r) => {
                 const [label, tone] = REQUEST_STATUS[r.status];
                 return (
                   <tr key={r.id}>
                     <td>RQ-{String(r.id).padStart(4, "0")}<br /><span className="muted">{requestTime(r.created_at, cfg.timezone)}</span></td>
-                    <td>{r.member_name}<br /><span className="muted">#{r.member_no}</span></td>
                     <td><strong>{activityLabel(cfg, r.activity)}</strong><br /><span className="muted">{REQUEST_TYPES[r.type]}</span></td>
+                    <td>{r.member_name}<br /><span className="muted">#{r.member_no}</span></td>
                     <td style={{ minWidth: 200 }}>{r.note}</td>
                     <td>
                       <span className={`pill ${tone}`}>{label}</span>

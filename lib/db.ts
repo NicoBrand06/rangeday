@@ -48,7 +48,7 @@ function connect(): Promise<Client> {
 
 /**
  * Returns the database, bringing its structure up to date first (migrations).
- * - A brand-new database gets the club's starting setup (settings, areas, events, shop).
+ * - A brand-new database gets the club's starting setup (settings, areas, instructors, events).
  * - In demo mode only, synthetic members and bookings are added and refreshed weekly
  *   so the public demo always has activity around "today".
  * Outside demo mode nothing is ever wiped automatically.
